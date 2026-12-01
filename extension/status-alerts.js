@@ -54,9 +54,9 @@ export function unavailableAlert(recordType, message) {
   return alert(recordType, 'warning', [{title: 'STATUS UNAVAILABLE', lines: [message]}]);
 }
 
-/** Recognize the reported 45/60-day and EVR temporary vehicle plate classes. */
+/** Recognize the reported 45/60-day and EVR temporary plate classes. */
 export function isTemporaryPlate(plateClass) {
-  return /^(?:T45V|T60V|E45V|E60V)\b/i.test(flat(plateClass));
+  return /^(?:T45V|T60V|E45V|E60V|E60M)\b/i.test(flat(plateClass));
 }
 
 /** Read the vehicle heading only; VIN is a delimiter, never display data. */
