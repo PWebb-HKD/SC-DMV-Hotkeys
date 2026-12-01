@@ -20,6 +20,16 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.49 Background Search Session Reuse — 2026-12-01
+
+- The user reported that background searches take longer than foreground searches. Continued on fix/v1.8.48-patch-test with synchronized release version 1.8.49. The old hidden tab always started at login, including credential synchronization waits totaling up to 1.1 seconds. With the existing ten-minute live activity hint, the hidden helper now opens the search form directly. A login or stale-menu redirect invalidates the hint and uses the existing pre-submission recovery. Cold live searches and tab-local Demo Mode still sign in.
+- The owned helper still starts blank and verifies minimization before its first portal GET. It waits for the first portal load to complete and allows one native navigation-rejection recovery only while the helper remains blank. Existing cancellation, blacklist checks, focus rules, and single transaction submission remain in effect.
+- Verification passed on the patch branch: npm run check, git diff --check, 346 unit tests, 91 general Chromium fixture checks, and 15 packaged-demo integration checks. New fixture cases verify skipping login with a recent session, recovering from sign-in and stale-menu redirects, and one bounded startup GET retry. Live DMV timing and native Windows behavior were not measured.
+
+## v1.8.48 Patch Test Branch Preparation — 2026-12-01
+
+- Created fix/v1.8.48-patch-test from origin/main at 5dc9f4c. Synchronized the manifest, package, both lockfile version entries, and README to 1.8.48. Scope is patch branch preparation.
+
 ## v1.8.47 Merge — 2026-12-01
 
 - Merged the sole unmerged test branch, fix/v1.8.46-patch-test (2749530), into main without conflicts in 1260d88. Local and remote test tips matched. The merge tree matches the test tip, and release files remain synchronized at 1.8.47.

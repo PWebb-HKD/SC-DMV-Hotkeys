@@ -172,10 +172,18 @@ async function login(tabId, ctx) {
 }
 /** Use the ten-minute activity hint, with login redirects checked again by search(). */
 async function ensureSession(tabId, ctx) {
-  const LOGIN=environmentOf(ctx).login;
+  const environment=environmentOf(ctx),LOGIN=environment.login;
   const {lastQuery = 0} = await api(ctx).storage.session.get('lastQuery');
+  const recent = Date.now() - lastQuery < 600000;
+  if (ctx.queryTask) {
+    // A new live tab can share the browser's DMV session. Practice login is tab-local.
+    if (recent && !environment.demo) return true;
+    await ctx.queryTask.open(LOGIN);
+    await login(tabId, ctx);
+    return false;
+  }
   const t = await api(ctx).tabs.get(tabId);
-  const reused = Date.now() - lastQuery < 600000 && !samePage(t.url, LOGIN);
+  const reused = recent && !samePage(t.url, LOGIN);
   if (!reused) await login(tabId, ctx);
   return reused;
 }
@@ -191,7 +199,8 @@ async function initialSearchPage(tabId, url, reusedSession, ctx) {
       return tab.status === 'complete' && !tab.pendingUrl && tab;
     }, 'the search form', 60000, ctx);
   };
-  let page = await load();
+  // In a fresh hidden tab, serialize the first GET with blank-tab startup.
+  let page = reusedSession && ctx.queryTask ? await ctx.queryTask.open(url) : await load();
   const staleMenu = reusedSession && samePage(page.url, TRANSACTIONS);
   const unexpected = !samePage(page.url, url) && !samePage(page.url, LOGIN) && !samePage(page.url, TRANSACTIONS);
   if (staleMenu || unexpected) {
@@ -232,6 +241,7 @@ export async function search(kind, value, ctx) {
   const firstPage = await initialSearchPage(tab.id, page('Page1')+query, reusedSession, ctx);
   // Sessions can expire early; do not rely solely on the ten-minute clock.
   if (samePage(firstPage.url, LOGIN)) {
+    if (reusedSession && ctx.queryTask) await api(ctx).storage.session.set({lastQuery: 0});
     await login(tab.id, ctx); await navigate(tab.id, page('Page1')+query, ctx);
   }
   await ready(tab.id, selector, ctx, page('Page1'));
