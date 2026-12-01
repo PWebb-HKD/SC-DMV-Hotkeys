@@ -4,7 +4,10 @@ import {backgroundSearch,backgroundMethod,resultWindow} from '../extension/backg
 import {SearchRun} from '../extension/run.js';
 import {LOGIN,MEMBER,PDF_URL} from '../extension/core.js';
 
-function fixture({failure=false,moved=false,ignoredCreation=false,minimizeFails=false,manualRestore=false,blankLoading=false,delayedLogin=false,rejectLogin=0}={}) {
+const SEARCH_FORM=MEMBER+'Transactions/DrvRec/Page1.aspx?opt=CP';
+const TRANSACTIONS=MEMBER+'Transactions/TransactionList.aspx';
+
+function fixture({failure=false,moved=false,ignoredCreation=false,minimizeFails=false,manualRestore=false,blankLoading=false,delayedLogin=false,rejectLogin=0,lastQuery=0,delayedForm=false,firstFormRedirect}={}) {
   const calls=[],run=new SearchRun(),tabs=new Map([[1,{id:1,windowId:1}]]);
   let tab={id:9,windowId:2,url:'about:blank',status:'complete'},armed=false,submitted=0;
   let helperState=ignoredCreation?'normal':'minimized',mainState='minimized';
@@ -15,6 +18,7 @@ function fixture({failure=false,moved=false,ignoredCreation=false,minimizeFails=
     calls.push(op);
     if(op==='state')return {url:tab.url,present:true,enabled:true,presentSelectors:args.selectors?.map(()=>true)||[],errors:[]};
     if(op==='extensionLogin'&&args.submit)tab.url=MEMBER+'Disclaimer.aspx';
+    if(op==='click'&&tab.url===TRANSACTIONS){calls.push('logoff');tab.url=LOGIN;}
     if(op==='click'&&args.selector==='#btnFooterNavNext'){submitted++;tab.url=tab.url.replace('Page1','Page2');}
     if(op==='startBackgroundReport')armed=true;
     if(op==='backgroundReport')return failure?{error:'Unsupported report flow; no retry.'}:{url:PDF_URL};
@@ -24,7 +28,7 @@ function fixture({failure=false,moved=false,ignoredCreation=false,minimizeFails=
     return true;
   };
   const api={
-    storage:{session:{get:async()=>({lastQuery:0}),set:async()=>{}}},
+    storage:{session:{get:async()=>({lastQuery}),set:async values=>{if('lastQuery' in values)lastQuery=values.lastQuery;}}},
     tabs:{get:async id=>{
       if(id===9&&tab.pendingUrl&&++pendingReads===5){tab.url=tab.pendingUrl;delete tab.pendingUrl;tab.status='complete';}
       if(id===9&&moved&&calls.includes('fetchPdf'))return {...tab,windowId:3};return tabs.has(id)?{...tabs.get(id)}:undefined;
@@ -37,6 +41,12 @@ function fixture({failure=false,moved=false,ignoredCreation=false,minimizeFails=
             loginAttempts++;
             if(tab.pendingUrl||loginAttempts<=rejectLogin)throw new Error('Navigation rejected.');
             if(delayedLogin){tab.pendingUrl=LOGIN;tab.status='loading';pendingReads=0;return {...tab};}
+          }
+          if(changes.url===SEARCH_FORM){
+            const destination=firstFormRedirect||SEARCH_FORM;
+            firstFormRedirect=undefined;
+            if(delayedForm){tab.pendingUrl=destination;tab.status='loading';pendingReads=0;return {...tab};}
+            tab.url=destination;return {...tab};
           }
         } else {assert.equal(id,20);assert.ok(calls.some(call=>call[0]==='ready'));}
         Object.assign(tabs.get(id),changes);if(id===9&&manualRestore&&changes.url===LOGIN)helperState='normal';return {...tabs.get(id)};
@@ -162,8 +172,41 @@ test('background destination never creates/focuses a normal window',async()=>{
   await assert.rejects(resultWindow(f.api,null),/normal browser window/);
 });
 
+test('a warm background search waits for the search form directly without opening login',async()=>{
+  const f=fixture({lastQuery:Date.now(),blankLoading:true,delayedForm:true});
+  f.ctx.credentials=async()=>assert.fail('A live session should not need credentials');
+  await backgroundSearch('customer','12345678',f.ctx,f.options);
+  assert.deepEqual(f.calls.filter(call=>call[0]==='navigate'),[['navigate',9,{url:SEARCH_FORM}]]);
+  assert.equal(f.calls.includes('extensionLogin'),false);
+  assert.equal(f.calls.filter(call=>call==='authorize').length,2);
+  assert.equal(f.submitted,1);
+  assert.equal(f.calls.some(call=>call[0]==='reveal-result'),false);
+});
+test('an expired warm session signs in before submitting the background search once',async()=>{
+  for(const redirect of [LOGIN,TRANSACTIONS]){
+    const f=fixture({lastQuery:Date.now(),firstFormRedirect:redirect});
+    await backgroundSearch('customer','12345678',f.ctx,f.options);
+    assert.deepEqual(f.calls.filter(call=>call[0]==='navigate').map(call=>call[2].url),[SEARCH_FORM,SEARCH_FORM]);
+    assert.equal(f.calls.filter(call=>call==='logoff').length,redirect===TRANSACTIONS?1:0);
+    assert.equal(f.calls.filter(call=>call==='extensionLogin').length,2);
+    assert.ok(f.calls.lastIndexOf('extensionLogin')<f.calls.findIndex(call=>call[0]==='fill'));
+    assert.equal(f.submitted,1);
+  }
+});
+test('a rejected initial search form GET can recover while the helper is still blank',async()=>{
+  const f=fixture({lastQuery:Date.now()}),update=f.api.tabs.update;
+  let attempts=0;
+  f.api.tabs.update=async(id,changes)=>{
+    if(changes.url===SEARCH_FORM&&++attempts===1)throw new Error('Navigation rejected.');
+    return update(id,changes);
+  };
+  await backgroundSearch('customer','12345678',f.ctx,f.options);
+  assert.equal(attempts,2);
+  assert.equal(f.calls.includes('extensionLogin'),false);
+  assert.equal(f.submitted,1);
+});
 test('background startup waits for blank creation and one committed login navigation before shared login',async()=>{
-  const f=fixture({blankLoading:true,delayedLogin:true});
+  const f=fixture({blankLoading:true,delayedLogin:true,lastQuery:Date.now()-600001});
   await backgroundSearch('customer','12345678',f.ctx,f.options);
   assert.equal(f.calls.filter(call=>call[0]==='navigate'&&call[2].url===LOGIN).length,1);
   assert.equal(f.submitted,1);assert.equal(f.calls.some(call=>call[0]==='reveal-result'),false);
