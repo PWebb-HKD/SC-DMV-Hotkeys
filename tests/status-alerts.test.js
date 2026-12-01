@@ -156,7 +156,7 @@ test('PDF whitespace changes are tolerated and residence/SCUTTIES result types d
   assert.deepEqual(titles(recordStatus('customer', driver(), NOW)), ['VALID LICENSE']);
 });
 
-for (const plateClass of ['T45V TEMPORARY PLATE-VEHICLE', 'T60V TEMPORARY PLATE-VEHICLE', 'E45V EVR TEMPORARY PLATE-VEHICLE', 'E60V EVR TEMPORARY PLATE-VEHICLE']) {
+for (const plateClass of ['T45V TEMPORARY PLATE-VEHICLE', 'T60V TEMPORARY PLATE-VEHICLE', 'E45V EVR TEMPORARY PLATE-VEHICLE', 'E60V EVR TEMPORARY PLATE-VEHICLE', 'E60M EVR TEMPORARY PLATE-MOTORCYCLE']) {
   test(`${plateClass}: status uses plate expiry with blank or conflicting decal dates`, () => {
     for (const decal of ['', '01/01/2000', '01/01/2099']) {
       const text = `Plate Class: ${plateClass} Vehicle Type: 4 Plate Exp Date: 10/28/2026 Decal Exp Date: ${decal}`;
