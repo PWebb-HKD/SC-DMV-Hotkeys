@@ -20,6 +20,11 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.45 Merge — 2026-12-01
+
+- The user invoked Merge TB. The sole unmerged test branch, feat/v1.8.41-demo-portal (99a8f2c), merged into main without conflicts in 64b67b8 after fast-forwarding local main to origin/main. The merge tree matches the test-branch tip. Release files remain synchronized at 1.8.45. The merge includes packaged synthetic practice workflows, reviewer tooling, the light PDF viewer, the SCUTTIES selector correction, and initial EULA acceptance and toolbar changes.
+- Verified on merged main: npm run check, permission audit, git diff --check, 341 unit tests, 91 general Chromium/fixture checks, 46 standalone demo checks, 19 formatted PDF layout/parser checks, 15 extension/demo integration checks, fresh reviewer ZIP verification, 42 exact PDF417 decodes plus barcode UI checks, and 10 DMV theme checks. Browser checks used synthetic data and Chrome API substitutes where applicable. Native installed-extension and Windows hotkey/focus behavior still require separate validation. No live DMV transactions were submitted.
+
 ## v1.8.45 Keybinds / About Navigation and Initial EULA Acceptance — 2026-11-19
 
 - Continued feat/v1.8.41-demo-portal from 72613d8 at the user's request to rename the former About tab to Keybinds, move shortcut setup from Settings into it, move Practice environment to the bottom of Settings, and add a new About tab with pending privacy/EULA public links. About also has Open EULA / Review acceptance, available before agreement, so closing/declining the initial review is recoverable. Placeholder links are visibly pending and do not navigate until real public GitHub URLs are supplied.
