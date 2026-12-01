@@ -20,6 +20,11 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.49 Merge — 2026-12-01
+
+- Merged the sole unmerged test branch, fix/v1.8.48-patch-test (eaafd4b), into main without conflicts in 8addf71. Local and remote test tips matched, and the merge tree matches the test tip. Release files remain synchronized at 1.8.49. The release reuses recent live DMV sessions for background searches and preserves pre-submission sign-in recovery.
+- Verified on merged main: npm run check, git diff --check, all 346 unit tests, 91 general Chromium fixture checks, and 15 packaged-demo integration checks passed. Live DMV timing and native Windows behavior remain unverified.
+
 ## v1.8.49 Background Search Session Reuse — 2026-12-01
 
 - The user reported that background searches take longer than foreground searches. Continued on fix/v1.8.48-patch-test with synchronized release version 1.8.49. The old hidden tab always started at login, including credential synchronization waits totaling up to 1.1 seconds. With the existing ten-minute live activity hint, the hidden helper now opens the search form directly. A login or stale-menu redirect invalidates the hint and uses the existing pre-submission recovery. Cold live searches and tab-local Demo Mode still sign in.
