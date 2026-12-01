@@ -6,6 +6,7 @@
 import {COMMANDS} from './core.js';
 import {BLACKLIST_TYPES, blacklistEntry} from './blacklist.js';
 const $ = id => document.getElementById(id);
+let refreshGeneration=0;
 const DESCRIPTIONS = {
   plate: 'Enter a license plate number to search for its vehicle record.',
   license: "Enter a driver's license number to search for a driving record.",
@@ -38,7 +39,7 @@ function voiceSourceUI() {
 }
 /** Select one popup view and keep its accessible tab state synchronized. */
 function tab(selected) {
-  for (const name of ['history', 'settings', 'blacklist', 'about']) {
+  for (const name of ['history', 'settings', 'blacklist', 'keybinds', 'about']) {
     $(`${name}View`).hidden = name !== selected;
     $(`${name}Tab`).setAttribute('aria-selected', String(name === selected));
   }
@@ -62,13 +63,14 @@ function renderShortcuts(commands = []) {
 /** Render only unlocked entries and require explicit confirmation before requesting their removal. */
 function renderBlacklist(current = {}) {
   const unlocked = current.unlocked === true;
-  $('blacklistState').textContent = !current.hasVault
+  $('blacklistState').textContent = current.demo?'Demo blacklist — session-only fictional test entries. The live encrypted vault is untouched.':!current.hasVault
     ? 'Create an encrypted vault to save the blacklist alongside your DMV login. No DMV search is needed.'
     : unlocked ? 'Vault unlocked. Blacklisted numbers are blocked before searches.' : 'Vault locked. Unlock it to view entries and enable searches.';
   $('blacklistEntries').replaceChildren();
   $('blacklistTable').hidden = !unlocked;
   $('blacklistEmpty').hidden = !unlocked || !!current.entries?.length;
-  $('blacklistSetup').hidden = !!current.hasVault;
+  $('blacklistSetup').hidden = !!current.hasVault||current.demo===true;
+  $('blacklistUnlock').hidden=current.demo===true;
   $('blacklistAdd').disabled = !unlocked; $('blacklistUnlock').disabled = !current.hasVault || unlocked;
   $('blacklistPassphrase').disabled = !current.hasVault;
   $('blacklistUnlockFields').hidden = !current.hasVault || unlocked;
@@ -116,7 +118,14 @@ $('blacklistUnlock').onclick = async () => {
 };
 /** Render a fresh worker snapshot; history replay sends an ID, not arbitrary form values. */
 async function refresh() {
+  const generation=++refreshGeneration;
   const data = await send({type: 'state'});
+  if(generation!==refreshGeneration)return;
+  const locked=data.requiresEula!==false;
+  $('consentNotice').hidden=!locked;
+  for(const name of ['history','settings','blacklist','keybinds'])$(`${name}View`).inert=locked;
+  if(locked){$('status').textContent='EULA acceptance required';$('history').replaceChildren();return;}
+  $('demoModeToggle').checked=data.demoMode===true;$('demoBanner').hidden=data.demoMode!==true;$('openDemo').hidden=data.demoMode!==true;
   renderBlacklist(data.blacklist);
   $('dmvDarkMode').checked = data.dmvDarkMode !== false;
   $('pdfDarkMode').checked = data.pdfDarkMode === true;
@@ -190,6 +199,17 @@ for (const [id, key] of [['speechToggle', 'speechEnabled'], ['repeatSpeechToggle
   };
 }
 $('stopAudio').onclick = () => send({type: 'stop-audio'}).catch(error => feedback(error.message));
+$('demoModeToggle').onchange=async()=>{
+  const input=$('demoModeToggle'),enabled=input.checked;input.disabled=true;
+  try{
+    await send({type:'demo-mode',enabled});await refresh();feedback('');
+  }catch(error){feedback(error.message);await refresh();}
+  finally{input.disabled=false;}
+};
+for(const id of ['reviewEula','reopenEula'])$(id).onclick=()=>send({type:'eula-open'}).catch(error=>feedback(error.message));
+for(const id of ['privacyPolicyLink','eulaPublicLink'])$(id).onclick=event=>event.preventDefault();
+$('openDemo').onclick=()=>send({type:'open-demo'}).catch(error=>feedback(error.message));
+$('openReviewerGuide').onclick=()=>send({type:'reviewer-guide'}).catch(error=>feedback(error.message));
 $('driverIdentityToggle').onchange = async event => {
   const input = event.target, enabled = input.checked; input.disabled = true;
   try { await send({type:'driver-identity-settings',enabled}); feedback(''); }
@@ -212,6 +232,7 @@ $('alertsToggle').onchange = async event => {
   catch (error) { input.checked = !enabled; feedback(error.message); }
   finally { input.disabled = false; statusAlertSettingsUI(); }
 };
+$('keybindsTab').onclick=()=>{tab('keybinds');refresh().catch(error=>feedback(error.message));};
 $('aboutTab').onclick = () => { tab('about'); refresh().catch(error => feedback(error.message)); };
 for (const [id, label] of [['plate', "Plate Search"], ['license', "DL # Search"], ['customer', "Customer # Search"], ['owners', "Get Customer #'s \nfrom current page"], ['previous', 'Previous customer'], ['next', 'Next customer'], ['address', 'Same address'], ['scutties', 'SCUTTIES'], ['barcode', 'Barcode'], ['help', 'Shortcut Menu']]) {
   const button = document.createElement('button'); button.textContent = label;
@@ -228,9 +249,14 @@ for (const [id, type] of [['clearHistory', 'clear-history'], ['clearQueue', 'cle
 }
 // Update session controls while this short-lived popup remains open.
 chrome.storage.onChanged.addListener((changes, area) => {
+  // A storage event is newer than any outstanding state response, including
+  // responses started before a toggle changed while demo metadata was loading.
+  refreshGeneration++;
+  if(area==='local'&&changes.demoMode||area==='session'&&Object.keys(changes).some(key=>key.startsWith('demo:')))refresh().catch(error=>feedback(error.message));
+  if(area==='local'&&changes.eulaAcceptance)refresh().catch(error=>feedback(error.message));
   if (area === 'local' && (changes.vault || changes.pdfDarkMode || changes.dmvDarkMode || changes.shortcutMenuNoTimeout || changes.shortcutMenuAlwaysOnTop) || area === 'session' && (changes.blacklist || changes.unlockedVault)) refresh().catch(error => feedback(error.message));
   if (area === 'session' && changes.history) refresh().catch(error => feedback(error.message));
-  if (area === 'session' && changes.status) $('status').textContent = changes.status.newValue;
+  if (area === 'session' && changes.status && !$('demoModeToggle').checked) $('status').textContent = changes.status.newValue;
   if (area === 'session' && changes.showDriverIdentity) $('driverIdentityToggle').checked = changes.showDriverIdentity.newValue === true;
   if(area==='session'&&changes.backgroundStatusSearch)$('backgroundSearchToggle').checked=changes.backgroundStatusSearch.newValue===true;
   if (area === 'session' && changes.alertsEnabled) $('alertsToggle').checked = changes.alertsEnabled.newValue === true;

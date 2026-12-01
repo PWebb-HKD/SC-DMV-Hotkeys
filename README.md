@@ -1,6 +1,6 @@
 # SC DMV Hotkeys
 
-A Chromium Manifest V3 extension for authorized SCDMV member searches, PDF follow-ups, status alerts, and PDF417 data-entry barcodes. Current version: **1.8.40**.
+A Chromium Manifest V3 extension for authorized SCDMV member searches, PDF follow-ups, status alerts, and PDF417 data-entry barcodes. Current version: **1.8.45**.
 
 ## Install and update
 
@@ -11,7 +11,10 @@ If installation reports `chrome.storage.local.setAccessLevel is not a function` 
 1. Extract the source package to a permanent folder.
 2. Open `chrome://extensions`, enable Developer mode, and choose **Load unpacked**.
 3. Select the `extension` folder, then pin the toolbar action if desired.
-4. Open **Settings → Shortcut setup**. For simple setup, assign only **Open Shortcut Menu** to **Alt+H** and leave the other commands unassigned. Optionally assign individual functions to recommended keys or keys of your choice. Set their scope to **Global** if they must work outside the active browser window.
+4. Review the EULA opened on installation, check the agreement box and accept to enable features. If you close or decline it, reopen it using **About → Open EULA / Review acceptance**.
+5. Open **Keybinds → Set up your shortcuts**. For simple setup, assign only **Open Shortcut Menu** to **Alt+H** and leave the other commands unassigned. Optionally assign individual functions to recommended keys or keys of your choice. Set their scope to **Global** if they must work outside the active browser window.
+
+The About tab has pending privacy-policy and public EULA links until their public GitHub URLs are supplied. The bundled EULA can always be reopened there. Practice environment is the last section of Settings.
 
 The packaged extension needs no build or npm installation. PDF.js and the barcode encoder run locally. For updates, replace files in the same folder and click **Reload** on the extension card. Keeping the folder preserves the extension ID and persistent settings. Run a fresh search after reloading; history, unlocked credentials, queue state, and captured reports belong to the current browser session.
 
@@ -98,7 +101,7 @@ Additional voice settings appear only while **Voice status alerts** is enabled. 
 
 The theme uses layered important user-origin CSS and a coexistence marker to take priority over ordinary page styles and compatible theme extensions. It neutralizes inversion and blending filters. Other equally privileged user styles or extensions that replace page content can still conflict. Reload DMV tabs after disabling the native theme if another theme engine needs to reapply.
 
-**Toggle dark mode on or off for pdf results pages.** is the independent, opt-in PDF switch in the same Dark Mode group. It redirects new top-level attachment results to a local viewer in the same tab. Pages scroll continuously and render near the viewport. Neutral paper and ink are recolored outside embedded image regions so license photos retain their pixels. Unsupported image operations keep a page in original colors. Text selection remains available across pages even when distant canvases are released.
+**Toggle dark mode on or off for pdf results pages.** is the independent, opt-in PDF switch in the same Dark Mode group. New top-level attachment results always use the bundled viewer in the same tab; this switch chooses its light or dark colors. Pages scroll continuously and render near the viewport. Neutral paper and ink are recolored outside embedded image regions so license photos retain their pixels. Unsupported image operations keep a page in original colors. Text selection remains available across pages even when distant canvases are released.
 
 The viewer's Print button and Ctrl+P/Cmd+P open the exact loaded PDF in Chromium's native renderer for printing. Printing uses an immutable local copy, not a new request to the session-dependent attachment URL.
 
@@ -124,9 +127,15 @@ Persistent local storage contains the encrypted vault and non-sensitive appearan
 
 The vault uses PBKDF2-SHA-256 and AES-GCM, with a random salt and a fresh IV for every write. Unlocking keeps the derived key only in trusted session storage. Local and session storage access is restricted to extension contexts. Website theme scripts receive only an enabled flag, not private state.
 
-Permissions support storage, DMV tab automation, scripting, navigation tracking, optional PDF redirection, and local audio. Host access is limited to `https://www.scdmvonline.com/*`; the manifest declares no optional host permissions. There is no external audio service or native helper.
+Permissions support storage, DMV tab automation, scripting, navigation tracking, bundled PDF routing, and local audio. Host access is limited to `https://www.scdmvonline.com/*`; the manifest declares no optional host permissions. There is no external audio service or native helper.
 
 ## Development and validation
+
+The synthetic practice portal is bundled with the extension. Enable **Settings → Practice environment → Demo Mode**, then select **Open practice portal** or **Reviewer & demo guide**. No Node installation, server, extra host permission or real account is needed. Normal extension commands use fixed demo/demo credentials, fictional selectable-text PDFs and separate demo history, queue, reports and session-only blacklist. Status/barcode/owner/residence/SCUTTIES workflows share the normal implementation; alert and appearance preferences remain shared. Turning Demo Mode off restores live routing. For manual website development only, `npm run demo` still serves the independent HTTP preview at `http://127.0.0.1:4173`. See [demo/README.md](demo/README.md) for cases and boundaries. Demo-only changes do not increment extension release versions.
+
+After changing the EULA draft, run `npm run build:eula` to regenerate the bundled contract text; the publisher checklist is excluded. Initial acceptance is saved locally with its timestamp and document digest. Future agreement-update handling is deferred.
+
+Build a runtime-only Web Store ZIP with `npm run package:webstore`. The build audits current permissions, checks generated demo assets and enforces a reviewed runtime-file allowlist. Reviewer instructions, native validation steps, permission rationale and privacy/listing drafts are in [reviewer/](reviewer/REVIEWER-NOTES.md). These drafts are preparation materials; no store submission or publication is performed.
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for module responsibilities, workflow/storage contracts, and review decisions. First-party files live in `extension/`, maintenance scripts in `tools/`, and synthetic regression cases in `tests/`. Third-party libraries and their licenses remain in `extension/vendor/`.
 
@@ -140,6 +149,5 @@ CHROME_PATH=/usr/bin/chromium PYTHON=python3 node tests/barcode-browser.mjs
 
 The barcode decoder test also requires Python `zxing-cpp` and Pillow. Optional local extraction checks accept `--residence-pdf /path/to/report.pdf`, `--customer-pdf /path/to/report.pdf`, and `--barcode-pdf /path/to/report.pdf` on `tests/browser.mjs`. They do not print identifiers. Generated outputs go to ignored test directories; never commit private reports, credentials, or extracted personal data.
 
-## License and ownership
 
-This extension is licensed on a perpetual basis. All rights to SC DMV Hotkeys belong to Preston Webb. All rights reserved. Third-party components retain their respective licenses, including the bundled PDF.js Apache-2.0 license.
+Bundled third-party components retain their respective licenses; their notices remain under extension/vendor/.
