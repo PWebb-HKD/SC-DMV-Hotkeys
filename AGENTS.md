@@ -20,6 +20,11 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.47 Merge — 2026-12-01
+
+- Merged the sole unmerged test branch, fix/v1.8.46-patch-test (2749530), into main without conflicts in 1260d88. Local and remote test tips matched. The merge tree matches the test tip, and release files remain synchronized at 1.8.47.
+- Verified on merged main: npm run check, git diff --check, 343 unit tests, three targeted Chromium plate-alert fixture checks, and 42 exact PDF417 decodes plus barcode UI checks. Private PDF verification is recorded in the revision entry below. This merge used synthetic browser fixtures and submitted no live DMV transactions.
+
 ## v1.8.47 E60M Temporary Motorcycle Tags — 2026-12-01
 
 - Continued on fix/v1.8.46-patch-test and synchronized the release files to 1.8.47. The supplied PDF uses E60M EVR TEMPORARY PLATE-MOTORCYCLE. Added E60M to the shared temporary plate classifier used by status, barcode mapping, and recovery drafts. Status uses Plate Exp Date, a blank barcode decal expiry inherits plate expiry, and a trailing display year is excluded from the barcode plate number.
