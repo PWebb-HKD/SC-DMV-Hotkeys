@@ -20,6 +20,10 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.50 Patch Test Branch Preparation — 2026-12-02
+
+- Created fix/v1.8.50-patch-test from origin/main at 971f378. Synchronized the manifest, package, both lockfile version entries, and README to 1.8.50. Scope is patch branch preparation.
+
 ## v1.8.49 Merge — 2026-12-01
 
 - Merged the sole unmerged test branch, fix/v1.8.48-patch-test (eaafd4b), into main without conflicts in 8addf71. Local and remote test tips matched, and the merge tree matches the test tip. Release files remain synchronized at 1.8.49. The release reuses recent live DMV sessions for background searches and preserves pre-submission sign-in recovery.
