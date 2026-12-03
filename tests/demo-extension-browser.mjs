@@ -93,9 +93,13 @@ try{
       await f.send({type:'background-search-settings',enabled:false});
     }
   });
-  await check('barcode command uses the selected immutable demo PDF and displays its demo label',async()=>{
+  await check('barcode uses the selected report and keeps its status alert usable',async()=>{
+    const status=await number('license','100000101');
     const source=await report();await f.activate(source.tab);await f.send({type:'run',command:'barcode'});const barcode=await wait(()=>[...f.pages.values()].find(r=>r.tab.url.includes('barcode.html')&&f.session['panel:'+new URL(r.tab.url).searchParams.get('id')]?.type==='barcode'));
     await barcode.page.locator('#scanArea').waitFor();assert.match(await barcode.page.locator('#extensionDemoBanner').textContent(),/SYNTHETIC/);assert.ok(await barcode.page.locator('#barcode').evaluate(c=>c.width>400));
+    assert.equal(status.page.isClosed(),false);
+    await status.page.getByRole('button',{name:'Customers at same residence'}).click();
+    await wait(()=>f.session['demo:history'][0].kind==='address'&&f.session['demo:history'][0].value==='100000101');
   });
   await check('same-residence PDF and queue follow-ups retain production collection and previous/next behavior',async()=>{
     const noLicense = await number('customer','10000018');

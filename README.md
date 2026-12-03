@@ -1,6 +1,6 @@
 # SC DMV Hotkeys
 
-A Chromium Manifest V3 extension for authorized SCDMV member searches, PDF follow-ups, status alerts, and PDF417 data-entry barcodes. Current version: **1.8.52**.
+A Chromium Manifest V3 extension for authorized SCDMV member searches, PDF follow-ups, status alerts, and PDF417 data-entry barcodes. Current version: **1.8.53**.
 
 ## Install and update
 
@@ -93,7 +93,7 @@ The bottom of a plate alert has **Run registered owners**, which collects the re
 
 Driver alerts show the suspension and conviction summary regardless of the license status. **Customers at same residence** uses the DL number on the report and is disabled if that number is missing. **SCUTTIES** uses the report’s surname and date of birth. For a result from the customer queue, the bottom left shows the current position between **Previous** and **Next**. The unavailable direction is disabled at either end.
 
-Dates use South Carolina calendar days. Ordinary green alerts start with 30 seconds. Other status alerts start with 90 seconds. A status alert used for a follow-up stays open until its timer runs out or you dismiss it, so you can return to it for another follow-up.
+Dates use South Carolina calendar days. Status alerts open at the top-left of the monitor’s usable area and can be moved afterward. Ordinary green alerts start with 30 seconds. Other status alerts start with 90 seconds. A follow-up keeps its source alert open. Generating a barcode keeps all open status alerts available until their timers run out or you dismiss them.
 
 **Extend timer** adds one full interval to the remaining time in any timed extension popup. It adds the alert’s usual interval in status windows, 90 seconds in number entry, barcode, and timed shortcut menu windows, and 180 seconds in timed prompts such as credentials or queue restart.
 

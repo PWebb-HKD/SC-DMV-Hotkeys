@@ -24,17 +24,22 @@ export function fitRecordAlert() {
       await document.fonts.ready;
       const win = await chrome.windows.getCurrent();
       if (scrolling) return;
+      const initialPlacement = currentId === undefined;
       currentId = win.id;
       const frame = Math.max(0, win.height - innerHeight);
       const available = Number.isFinite(screen.availHeight) && screen.availHeight > frame ? screen.availHeight : win.height;
-      const top = Number.isFinite(screen.availTop) ? screen.availTop : 0;
-      const left = Number.isFinite(screen.availLeft) ? screen.availLeft : 0;
       setScale(1);
       const height = Math.min(available, Math.max(win.height, contentHeight() + frame + 2));
-      // Anchor every status alert at this monitor's usable top-left, including short alerts.
-      if (win.height !== height || win.top !== top || win.left !== left) {
-        await chrome.windows.update(win.id, {height, top, left});
+      const bounds = {};
+      if (win.height !== height) bounds.height = height;
+      // Place the new alert once. Later bounds events may come from a user's drag.
+      if (initialPlacement) {
+        const top = Number.isFinite(screen.availTop) ? screen.availTop : 0;
+        const left = Number.isFinite(screen.availLeft) ? screen.availLeft : 0;
+        if (win.top !== top) bounds.top = top;
+        if (win.left !== left) bounds.left = left;
       }
+      if (Object.keys(bounds).length) await chrome.windows.update(win.id, bounds);
       // Shrink supporting text only after trying the native window's available height.
       // The accepted viewport can differ from the requested bounds due to OS limits.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));

@@ -20,6 +20,12 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.53 Movable Status Alerts and Barcode Retention — 2026-12-02
+
+- Status alerts set their top-left position only on the initial fit. Later bounds and resize events can refit the height and supporting text without specifying window coordinates. The Chromium regression reproduces the old snap-back and verifies dragging within the same work area and onto a taller simulated monitor.
+- Generate Barcode retains existing status windows and their report snapshots so another follow-up remains available afterward. Retained alerts keep their existing deadlines. Tested barcode generation followed by a same-residence search from the original alert.
+- Verified npm run check, git diff --check, all 347 unit tests, 93 Chromium browser fixture checks, and 17 packaged-demo checks. Native Windows dragging was not tested.
+
 ## v1.8.52 Popup Follow-Up Lifetime and Timer Extensions — 2026-12-02
 
 - Status follow-up buttons use the standard blue style. Starting a follow-up retains the originating alert across later searches and permits another action when dispatch completes. The alert stays tied to its own report snapshot and deadline. Existing queue, environment, and blacklist validation still apply. Closing a retained alert leaves audio from newer searches alone.

@@ -978,6 +978,12 @@ try {
     await page.addInitScript(({payload,availHeight,availTop,availLeft,top,denied})=>{
       Object.defineProperties(screen,{availHeight:{get:()=>availHeight,configurable:true},availTop:{get:()=>availTop,configurable:true},availLeft:{get:()=>availLeft,configurable:true}});
       window.alertBounds={id:77,width:580,height:620,top,left:640};window.alertBoundsCalls=[];
+      const boundsListeners=new Set();
+      chrome.windows.onBoundsChanged={addListener:listener=>boundsListeners.add(listener),removeListener:listener=>boundsListeners.delete(listener)};
+      window.moveAlert=(left,top)=>{
+        Object.assign(window.alertBounds,{left,top});
+        for(const listener of boundsListeners)listener({...window.alertBounds});
+      };
       chrome.windows.getCurrent=async()=>({...window.alertBounds});
       chrome.windows.update=async(id,bounds)=>{
         window.alertBoundsCalls.push(bounds);if(denied)throw new Error('Fixture denied resize');
@@ -1008,6 +1014,27 @@ try {
       assert.equal(bounds.top,32);assert.equal(bounds.left,-1920);assert.equal(bounds.height,620);
       assert.equal(await page.evaluate(()=>scrollY),0);await page.close();
     }
+  });
+  await tests('record alert keeps the dragged position through later bounds changes and refitting',async()=>{
+    const page=await fittedAlert(longAlert(),{availHeight:760,availTop:32,availLeft:48});
+    await page.waitForFunction(()=>document.body.dataset.alertFit==='ready');
+    assert.deepEqual(await page.evaluate(()=>window.alertBoundsCalls),[{height:760,top:32,left:48}]);
+    await page.evaluate(async()=>{
+      window.moveAlert(210,95);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+    assert.deepEqual(await page.evaluate(()=>[window.alertBounds.left,window.alertBounds.top]),[210,95]);
+    assert.equal(await page.evaluate(()=>window.alertBoundsCalls.length),1);
+
+    await page.evaluate(()=>{
+      Object.defineProperties(screen,{availHeight:{value:1200},availTop:{value:48},availLeft:{value:-1600}});
+      window.moveAlert(-1390,230);
+    });
+    await page.waitForFunction(()=>window.alertBounds.height>760&&document.body.dataset.alertFit==='ready');
+    assert.deepEqual(await page.evaluate(()=>[window.alertBounds.left,window.alertBounds.top]),[-1390,230]);
+    assert.ok(await page.evaluate(()=>window.alertBoundsCalls.slice(1).every(bounds=>!('left' in bounds)&&!('top' in bounds))));
+    assert.equal(await page.locator('.record-status-line').first().evaluate(el=>getComputedStyle(el).fontSize),'20px');
+    await page.close();
   });
   await tests('record alert grows upward within work area and opens at the status without reducing text',async()=>{
     const page=await fittedAlert(longAlert(),{availHeight:1200,availTop:-1200,availLeft:-1920,top:-650});

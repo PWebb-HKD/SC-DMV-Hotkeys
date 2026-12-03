@@ -95,7 +95,7 @@ function editDemoBlacklist(environment,change){
 /** Replace the active command and cancel its readers, audio, and panels. Callers await
  * run.cleanup before opening new UI; late-created windows also check this run.
  * Search dispatch preserves pinned launchers and alerts used for follow-ups. */
-function beginRun({preserveOpenWindows = false} = {}) {
+function beginRun({preserveOpenWindows = false, preserveStatusAlerts = false} = {}) {
   shortcutMenuRun?.cancel();
   audioAlerts.stop();
   activeRun?.cancel();
@@ -103,6 +103,7 @@ function beginRun({preserveOpenWindows = false} = {}) {
   const run = new SearchRun(); run.environment=activeEnvironment; activeRun = run;
   const cleanup = [];
   for (const [id, entry] of panels) {
+    if (preserveStatusAlerts && entry.data.type === 'record-alert' && entry.windowId != null) entry.keepOpen = true;
     if (preserveOpenWindows && (entry.pinned || entry.keepOpen)) continue;
     entry.run?.cancel();
     clearTimeout(entry.timer); panels.delete(id); entry.resolve?.(null);
@@ -656,7 +657,7 @@ async function dispatch(command, options = {}) {
     entry.keepOpen = true;
   }
   if (command === 'help') return openShortcutMenu();
-  const run = beginRun({preserveOpenWindows:true});
+  const run = beginRun({preserveOpenWindows: true, preserveStatusAlerts: command === 'barcode'});
   try {
     await run.step(() => boot); run.environment=activeEnvironment; await run.step(() => run.cleanup);
     const source = await run.step(() => options.sourceId != null ? chrome.tabs.get(options.sourceId).catch(()=>null) : sourceTab());
