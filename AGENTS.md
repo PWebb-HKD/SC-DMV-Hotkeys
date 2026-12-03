@@ -20,6 +20,11 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.53 Merge — 2026-12-02
+
+- Merged the sole unmerged test branch, fix/v1.8.50-patch-test (dd6b2f5), into main without conflicts in 605ce79. Local and remote test tips matched, and the merge tree matches the test tip. Release files remain synchronized at 1.8.53. Includes status-popup follow-ups and queue controls, suspension and conviction summaries for all parsed driver statuses, timer extensions, and movable alerts that stay open during barcode generation.
+- Verified on merged main: npm run check, git diff --check, all 347 unit tests, 93 Chromium fixture checks, 17 packaged-demo integration checks, the fresh reviewer ZIP browser flow, and 42 exact PDF417 decodes plus barcode UI checks. Browser tests used synthetic data and Chrome API substitutes where applicable. Native Windows dragging remains unverified.
+
 ## v1.8.53 Movable Status Alerts and Barcode Retention — 2026-12-02
 
 - Status alerts set their top-left position only on the initial fit. Later bounds and resize events can refit the height and supporting text without specifying window coordinates. The Chromium regression reproduces the old snap-back and verifies dragging within the same work area and onto a taller simulated monitor.
