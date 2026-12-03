@@ -20,6 +20,13 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.51 Status Popup Follow-Ups — 2026-12-02
+
+- Continued fix/v1.8.50-patch-test with version 1.8.51. Vehicle alerts now offer Run registered owners using the Alt+J parser and queue dispatch. Both the clickable owner name and the right-aligned Run license button open the same driver record with a single customer-number search, as the user clarified.
+- Driver alerts offer same-residence and SCUTTIES from the captured record. Same-residence requires a DL number. Queued driver results show Previous, the attempted position and total, and Next. The unavailable direction is disabled at each end. Worker validation rejects outdated queue actions and resolves all follow-up arguments from the alert snapshot. Existing blacklist, vault, history, and search routing apply.
+- All parsed driver statuses now carry the existing suspension/reinstatement and DUS/DUI/DUAC summaries. Status headings, audio selection, and alert deadlines follow existing rules. Compact owner rows keep the footer visible in the six-owner layout fixture.
+- Verified npm run check, git diff --check, 347 unit tests, 91 general Chromium fixture checks, and 17 packaged-demo integration checks. The browser checks used synthetic records and Chrome API substitutes where applicable. Native installed-extension operation was not tested.
+
 ## v1.8.50 Patch Test Branch Preparation — 2026-12-02
 
 - Created fix/v1.8.50-patch-test from origin/main at 971f378. Synchronized the manifest, package, both lockfile version entries, and README to 1.8.50. Scope is patch branch preparation.

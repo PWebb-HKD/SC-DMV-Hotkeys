@@ -42,17 +42,65 @@ try{
   await check('plate owner follow-up submits the saved customer number through the normal worker path',async()=>{
     const status=await number('plate','DEMO005');await status.page.locator('.record-owner-search').nth(1).click();await wait(()=>f.session['demo:history'][0].kind==='customer'&&f.session['demo:history'][0].value==='10000002');const next=await alert();assert.equal(await next.page.locator('.record-driver-name').textContent(),'EXAMPLE, MORGAN');
   });
+  await check('Run license returns the selected owner driver record with one customer search', async()=>{
+    const status = await number('plate','DEMO005');
+    const historyLength = f.session['demo:history'].length;
+    const row = status.page.locator('.record-owner').nth(1);
+    const name = row.locator('.record-owner-search'), button = row.getByRole('button',{name:/Run license/});
+    assert.ok((await button.boundingBox()).x > (await name.boundingBox()).x);
+    await button.click();
+    await wait(()=>f.session['demo:history'][0].kind==='customer'&&f.session['demo:history'][0].value==='10000002');
+    const next = await alert();
+    assert.equal(await next.page.locator('.record-driver-name').textContent(),'EXAMPLE, MORGAN');
+    assert.equal(f.session['demo:history'].length, historyLength+1);
+    assert.equal(await next.page.getByRole('button',{name:'Previous',exact:true}).count(), 0);
+  });
+  await check('Run registered owners starts the queue and exposes the attempted position on each alert', async()=>{
+    await f.send({type:'background-search-settings',enabled:true});
+    try {
+      const vehicle = await number('plate','DEMO005');
+      await vehicle.page.getByRole('button',{name:'Run registered owners'}).click();
+      const first = await alert();
+      await first.page.getByText('1 of 2 queued customer numbers',{exact:true}).waitFor();
+      assert.deepEqual(f.session['demo:queue'].values, ['10000001','10000002']);
+      assert.equal(f.session['demo:history'][0].value, '10000001');
+      assert.equal(await first.page.getByRole('button',{name:'Previous',exact:true}).isDisabled(), true);
+      await first.page.getByRole('button',{name:'Next',exact:true}).click();
+      const second = await alert();
+      await second.page.getByText('2 of 2 queued customer numbers',{exact:true}).waitFor();
+      assert.equal(f.session['demo:history'][0].value, '10000002');
+      assert.equal(await second.page.getByRole('button',{name:'Next',exact:true}).isDisabled(), true);
+      await second.page.getByRole('button',{name:'Previous',exact:true}).click();
+      const previous = await alert();
+      await previous.page.getByText('1 of 2 queued customer numbers',{exact:true}).waitFor();
+      assert.equal(f.session['demo:history'][0].value, '10000001');
+      await f.send({type:'clear-queue'});
+      const history = structuredClone(f.session['demo:history']);
+      await previous.page.getByRole('button',{name:'Next',exact:true}).click();
+      const notice = await wait(()=>f.panel('notice'));
+      await notice.page.getByText(/saved customer queue has changed/).waitFor();
+      assert.deepEqual(f.session['demo:history'], history);
+    } finally {
+      await f.send({type:'background-search-settings',enabled:false});
+    }
+  });
   await check('barcode command uses the selected immutable demo PDF and displays its demo label',async()=>{
     const source=await report();await f.activate(source.tab);await f.send({type:'run',command:'barcode'});const barcode=await wait(()=>[...f.pages.values()].find(r=>r.tab.url.includes('barcode.html')&&f.session['panel:'+new URL(r.tab.url).searchParams.get('id')]?.type==='barcode'));
     await barcode.page.locator('#scanArea').waitFor();assert.match(await barcode.page.locator('#extensionDemoBanner').textContent(),/SYNTHETIC/);assert.ok(await barcode.page.locator('#barcode').evaluate(c=>c.width>400));
   });
   await check('same-residence PDF and queue follow-ups retain production collection and previous/next behavior',async()=>{
-    await number('license','100000101');let source=await report();await f.activate(source.tab);await f.send({type:'run',command:'address'});await wait(()=>f.session['demo:history'][0].kind==='address');
-    source=await report(/Customers at Same Residence/);await f.activate(source.tab);await f.send({type:'run',command:'owners'});await wait(()=>f.session['demo:queue']?.index===2);assert.deepEqual(f.session['demo:queue'].values,['10000001','10000002','10000011']);
+    const noLicense = await number('customer','10000018');
+    assert.equal(await noLicense.page.getByRole('button',{name:'Customers at same residence'}).isDisabled(),true);
+    const status = await number('license','100000101');
+    await status.page.getByRole('button',{name:'Customers at same residence'}).click();
+    await wait(()=>f.session['demo:history'][0].kind==='address');
+    const source=await report(/Customers at Same Residence/);await f.activate(source.tab);await f.send({type:'run',command:'owners'});await wait(()=>f.session['demo:queue']?.index===2);assert.deepEqual(f.session['demo:queue'].values,['10000001','10000002','10000011']);
     await f.send({type:'run',command:'next'});await wait(()=>f.session['demo:queue'].index===3);assert.equal(f.session['demo:history'][0].value,'10000011');await f.send({type:'run',command:'previous'});await wait(()=>f.session['demo:queue'].index===2);assert.equal(f.session['demo:history'][0].value,'10000002');
   });
   await check('SCUTTIES uses the extracted identity and clicks Search rather than the adjacent saved-citations action',async()=>{
-    await number('license','100000101');const source=await report();await f.activate(source.tab);await f.send({type:'run',command:'scutties'});await wait(()=>f.session['demo:history'][0].kind==='scutties');
+    const status = await number('license','100000101');
+    await status.page.getByRole('button',{name:'SCUTTIES',exact:true}).click();
+    await wait(()=>f.session['demo:history'][0].kind==='scutties');
     const scutties=await wait(()=>[...f.pages.values()].find(r=>r.tab.url.startsWith(DEMO.member+'Transactions/SCUTTIES/Search.html')));await scutties.page.locator('#scutties-rows tr').nth(2).waitFor();assert.equal(await scutties.page.locator('#scutties-last').inputValue(),'EXAMPLE');
     assert.ok(f.operations.some(o=>o.op==='click'&&o.args.selector==='#home button[ng-click="searchCitation()"]'));
   });

@@ -45,6 +45,28 @@ try {
       }, 1000);
     } else if (data.type === 'record-alert') {
       let refreshAlertTimeout = () => {}, allowAlertScrolling = () => {};
+      const wireFollowUp = (button, request, enabled = true) => {
+        button.type = 'button';
+        button.disabled = !enabled;
+        button.dataset.recordAction = '';
+        button.onclick = async () => {
+          const buttons = [...document.querySelectorAll('[data-record-action]:enabled')];
+          buttons.forEach(control => control.disabled = true);
+          $('error').textContent = '';
+          try { await send({...request, id}); }
+          catch (error) {
+            $('error').textContent = error.message;
+            buttons.forEach(control => control.disabled = false);
+          }
+        };
+      };
+      const followUpButton = (action, label, enabled) => {
+        const button = document.createElement('button');
+        button.className = 'secondary';
+        button.textContent = label;
+        wireFollowUp(button, {type: 'alert-follow-up', action}, enabled);
+        return button;
+      };
       document.body.classList.add('status-panel', `status-${data.tone}`);
       if (data.blacklist) document.body.classList.add('blacklist-panel');
       document.title = `${data.demo?'DEMO · ':''}${data.sections?.[0]?.title || 'Record status'} · SC DMV Hotkeys`;
@@ -137,19 +159,45 @@ try {
         const list=document.createElement('ol');list.className='record-owner-list';
         for(const [ownerIndex,owner] of data.owners.entries()) {
           const row=document.createElement('li');row.className='record-owner';
+          const ownerHeading=document.createElement('div');ownerHeading.className='record-owner-heading';
+          const request = {type: 'alert-owner-search', ownerIndex};
           const name=document.createElement(owner.number?'button':'p');name.className='record-owner-name';name.textContent=owner.name||'Name unavailable';
           if(owner.number) {
-            name.type='button';name.classList.add('record-owner-search');name.title='Run a customer-number search for this owner';
-            name.onclick=async()=>{
-              const buttons=[...document.querySelectorAll('.record-owner-search')];buttons.forEach(button=>button.disabled=true);
-              try{await send({type:'alert-owner-search',id,ownerIndex});}
-              catch(error){$('error').textContent=error.message;buttons.forEach(button=>button.disabled=false);}
-            };
+            name.classList.add('record-owner-search');name.title='Run a customer-number search for this owner';
+            wireFollowUp(name, request);
           }
+          const license = document.createElement('button');
+          license.className = 'secondary';
+          license.textContent = 'Run license';
+          wireFollowUp(license, request, !!owner.number);
+          license.setAttribute('aria-label', `Run license for ${owner.name || 'registered owner'}`);
+          ownerHeading.append(name, license);
           const address=document.createElement('p');address.className='record-owner-address';address.textContent=owner.address||'Address unavailable';
-          row.append(name,address);list.append(row);
+          row.append(ownerHeading,address);list.append(row);
         }
         owners.append(list);$('recordAlert').append(owners);
+      }
+      if (!data.blacklist && ['plate', 'license'].includes(data.recordType)) {
+        const enabled = action => data.followUps?.includes(action) === true;
+        const footer = document.createElement('div'); footer.className = 'record-follow-ups';
+        const actions = document.createElement('div'); actions.className = 'record-action-row';
+        if (data.recordType === 'plate') {
+          actions.append(followUpButton('owners', 'Run registered owners', enabled('owners')));
+        } else {
+          actions.append(followUpButton('address', 'Customers at same residence', enabled('address')),
+            followUpButton('scutties', 'SCUTTIES', enabled('scutties')));
+        }
+        footer.append(actions);
+        if (data.queuePosition) {
+          const queue = document.createElement('div'); queue.className = 'record-action-row';
+          const position = document.createElement('span');
+          const {position: index, total} = data.queuePosition;
+          position.textContent = `${index} of ${total} queued customer ${total === 1 ? 'number' : 'numbers'}`;
+          queue.append(followUpButton('previous', 'Previous', enabled('previous')), position,
+            followUpButton('next', 'Next', enabled('next')));
+          footer.append(queue);
+        }
+        $('submit').before(footer);
       }
       $('cancel').hidden = true; $('submit').textContent = 'Close'; $('submit').focus({preventScroll: true});
       let deadline = Date.now() + (data.autoCloseMs || 90000);

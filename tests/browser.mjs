@@ -1301,6 +1301,7 @@ try {
   await tests('tag owner list participates in popup height fitting without shrinking the status heading',async()=>{
     const owners=Array.from({length:6},(_,index)=>`Owner Number: ${index+1} Owner Name: SYNTHETIC OWNER ${index+1} Owner Address: ${index+1} LONG EXAMPLE ROAD, COLUMBIA SC 29201`).join(' ');
     const payload=plateStatus(`VIN: TEST Year: 2026 Make: TEST Model: MODEL Body: SD Empty Weight: 3000 ${owners} Last Transaction: RENEWAL Plate Class: ABC Decal Exp Date: 11/01/2026`,fixedNow);
+    payload.followUps=['owners'];
     const page=await fittedAlert(payload,{availHeight:760});
     // Readable minimum text may leave bottom padding below the viewport; content
     // and Close must still be visible. Capture the viewport without resizing it.
@@ -1310,6 +1311,7 @@ try {
     assert.equal(await page.evaluate(()=>window.alertBounds.height<=760),true);assert.equal(await page.evaluate(()=>scrollY),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(await page.locator('#submit').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),true);
+    assert.equal(await page.getByRole('button',{name:'Run registered owners'}).evaluate(el=>!el.disabled&&el.getBoundingClientRect().bottom<=innerHeight),true);
     await page.screenshot({path:join(screenshots,'tag-owners-fitted.png')});
     await page.locator('#submit').click();await page.waitForFunction(()=>window.closedByAlert);await page.close();
   });

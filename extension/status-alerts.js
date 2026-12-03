@@ -187,9 +187,9 @@ function duiDuacSummary(blocks, today) {
 }
 /** Classify suspension/revocation periods and separate outstanding reinstatement requirements.
  * End dates at or before today have completed their active period; neither bucket counts twice. */
-function suspensionSummary(text, today) {
+function suspensionSummary(blocks, today) {
   const active = new Map(), pending = new Map(); let unreadable = 0;
-  for (const {kind, text: block} of offenseBlocks(text)) {
+  for (const {kind, text: block} of blocks) {
     if (kind === 'VIOL') continue;
     const period = kind === 'REVO' ? 'Revocation' : 'Suspension';
     const rawReason = offenseReason(block), reason = isDuiDuac(rawReason) ? 'DUI/DUAC' : rawReason;
@@ -218,22 +218,10 @@ function suspensionSummary(text, today) {
 }
 /** Suspended status takes precedence. Otherwise inspect only Current credentials;
  * a Prior section cannot override a current license or supply its expiration date. */
-function evaluateLicenseStatus(raw, now = new Date()) {
-  const text = flat(raw), today = reportToday(now);
+function evaluateLicenseStatus(text, today) {
   const statuses = new Set([...text.matchAll(/\bStatus\s*[-–—]\s*DL\s*:\s*(NO\s+SUSPENSION|SUSPENDED|TEMPORARY\s+ALCOHOL(?:\s+LICENSE)?)\b/gi)].map(match => flat(match[1]).toUpperCase()));
   if (statuses.size !== 1) return unavailableAlert('license', 'A single recognizable Status - DL value was not found.');
-  if (statuses.has('SUSPENDED')) {
-    const summary = suspensionSummary(text, today), priors = recentDus(text, today);
-    const duiDuac = duiDuacSummary(offenseBlocks(text), today);
-    const tally = `${summary.active} active suspension${summary.active === 1 ? '' : 's'}${summary.pending ? ` · ${summary.pending} pending reinstatement` : ''}`;
-    const lines = [`${priors} Prior DUS convictions within 5 years`, `${duiDuac.count} Prior DUI/DUAC convictions within 10 years`, tally];
-    if (!summary.groups.length) lines.push('No active suspension blocks matched the date criteria.');
-    if (summary.unreadable) lines.push(`${summary.unreadable} suspension entr${summary.unreadable === 1 ? 'y could' : 'ies could'} not be evaluated.`);
-    const items = summary.groups.map(group => `${group.reason} × ${group.count}`);
-    const columns = [{title: 'Active Suspensions', items, groups: summary.groups}];
-    if (summary.pending) columns.push({title: 'Pending Reinstatement', items: summary.pendingGroups.map(group => `${group.reason} × ${group.count}`), groups: summary.pendingGroups});
-    return alert('license', 'danger', [{title: 'LICENSE SUSPENDED', lines, listTitle: 'Suspension Reasons:', items, columns}], {activeSuspensions: summary.active, pendingReinstatement: summary.pending, priorDus: priors, priorDuiDuac: duiDuac.count});
-  }
+  if (statuses.has('SUSPENDED')) return alert('license', 'danger', [{title: 'LICENSE SUSPENDED', lines: []}]);
   const current = text.match(new RegExp(`\\b${LICENSE_HEADER}\\s+Current\\b(?:\\s*\\(\\s*ACN\\s*\\/\\s*DDN\\s*\\))?\\s*([\\s\\S]*?)(?=\\bLicense\\s+Information\\b|\\bPrior\\b|\\b(?:SUSP|REVO|VIOL)\\s*:|$)`, 'i'))?.[1];
   const number = text.match(/\bDriver\s+License\s+No\s*:\s*([\s\S]*?)\bName\s*:/i)?.[1];
   if (number == null) return unavailableAlert('license', 'The first Driver License No / Name sequence was not found.');
@@ -264,10 +252,24 @@ function specialDlPrivileges(raw) {
 }
 /** Add display-only privileges after the normal status decision; audio consumes headings only. */
 export function licenseStatus(raw, now = new Date()) {
-  const result = evaluateLicenseStatus(raw, now);
+  const text = flat(raw), today = reportToday(now), blocks = offenseBlocks(text);
+  const result = evaluateLicenseStatus(text, today);
   const section = result.sections[0];
+  const duiDuac = duiDuacSummary(blocks, today);
+  const summary = suspensionSummary(blocks, today), priors = recentDus(text, today);
+  const tally = `${summary.active} active suspension${summary.active === 1 ? '' : 's'}${summary.pending ? ` · ${summary.pending} pending reinstatement` : ''}`;
+  section.lines.push(`${priors} Prior DUS convictions within 5 years`, `${duiDuac.count} Prior DUI/DUAC convictions within 10 years`, tally);
+  if (!summary.active && section.title === 'LICENSE SUSPENDED') section.lines.push('No active suspension blocks matched the date criteria.');
+  if (summary.unreadable) section.lines.push(`${summary.unreadable} suspension entr${summary.unreadable === 1 ? 'y could' : 'ies could'} not be evaluated.`);
+  section.items = summary.groups.map(group => `${group.reason} × ${group.count}`);
+  if (summary.active || summary.pending || section.title === 'LICENSE SUSPENDED') {
+    section.listTitle = 'Suspension Reasons:';
+    section.columns = [{title: 'Active Suspensions', items: section.items, groups: summary.groups}];
+    if (summary.pending) section.columns.push({title: 'Pending Reinstatement', items: summary.pendingGroups.map(group => `${group.reason} × ${group.count}`), groups: summary.pendingGroups});
+  }
+  Object.assign(result, {activeSuspensions: summary.active, pendingReinstatement: summary.pending, priorDus: priors, priorDuiDuac: duiDuac.count});
   // IID is independent of the main status, expiration, and conviction lookback window.
-  if (duiDuacSummary(offenseBlocks(flat(raw)), reportToday(now)).iidRequired) {
+  if (duiDuac.iidRequired) {
     section.warnings = ['IGNITION INTERLOCK DEVICE REQUIRED'];
     result.iidRequired = true;
     result.autoCloseMs = 90000;

@@ -395,14 +395,14 @@ async function showBlacklistWarning(error, run) {
 /** Submit a portal search; commit successful history before focusing results.
  * DMV errors are recorded as failed attempts; queued errors consume their position.
  * PDF extraction and optional status analysis continue without blocking the next command. */
-async function runSearch(kind, value, ctx, advance) {
+async function runSearch(kind, value, ctx, queue) {
   const api = workApi(ctx.run);
   const identifier = {kind: kind === 'address' ? 'license' : kind, value};
   ctx.beforeSubmit = () => authorizeIdentifiers([identifier], ctx.run);
   let captured, advanced = false;
   // Results and portal errors share this commit; either outcome may consume the position only once.
   const advanceQueue = async () => {
-    if (advance && !advanced) { await advance(); advanced = true; }
+    if (queue && !advanced) { await api.storage.session.set({queue}); advanced = true; }
   };
   // Publish attempt state first, then start capture independently of the next command.
   ctx.resultReady = async result => {
@@ -442,7 +442,7 @@ async function runSearch(kind, value, ctx, advance) {
     throw error;
   }
   if (['plate', 'license', 'customer'].includes(kind)) {
-    showRecordStatus(kind, value, result.tabId, captured, ctx).catch(error => {
+    showRecordStatus(kind, value, result.tabId, captured, ctx, queue).catch(error => {
       if (!isCancelled(error) && !ctx.run.signal.aborted) ctx.status(`Status alert unavailable: ${error.message}`);
     });
   }
@@ -497,7 +497,7 @@ async function publishBackgroundReport({bytes,report,windowId},ctx) {
   return {...report,tabId:tab.id,portalId:undefined,reused:!created,capture:capture.promise};
 }
 /** Recheck settings after extraction so an alert disabled during parsing stays disabled. */
-async function showRecordStatus(kind, value, tabId, captured, ctx) {
+async function showRecordStatus(kind, value, tabId, captured, ctx, queue) {
   const api = workApi(ctx.run);
   const enabled = settings => settings.alertsEnabled || settings.speechEnabled || settings.suspendedClipEnabled;
   if (!enabled(await api.storage.session.get(['alertsEnabled', 'speechEnabled', 'suspendedClipEnabled']))) return;
@@ -505,8 +505,9 @@ async function showRecordStatus(kind, value, tabId, captured, ctx) {
   try { await api.tabs.get(tabId); } catch (error) { ctx.run.check(); return; }
   const key = `pdf:${tabId}`, data = await api.storage.session.get(['alertsEnabled', 'showDriverIdentity', 'speechEnabled', 'repeatSpeech', 'suspendedClipEnabled', 'voiceSource', 'voiceGender', 'voiceName', key]);
   if (!enabled(data)) return;
-  const alert = capture?.ok && data[key]?.text
-    ? recordStatus(kind, data[key].text)
+  const text = capture?.ok && data[key]?.text || '';
+  const alert = text
+    ? recordStatus(kind, text)
     : unavailableAlert(kind === 'plate' ? 'plate' : 'license', capture?.error || 'The results PDF could not be read.');
   if (!alert) return;
   if (data.showDriverIdentity && alert.recordType === 'license') {
@@ -517,21 +518,48 @@ async function showRecordStatus(kind, value, tabId, captured, ctx) {
   if (data.speechEnabled || data.suspendedClipEnabled) audioAlerts.play(alert, data, ctx.run.signal).catch(error => {
     if (!ctx.run.signal.aborted) ctx.status(`Audio alert unavailable: ${error.message}`);
   });
-  if (data.alertsEnabled) await createPanel({...alert, subject: `${COMMANDS[kind].label}: ${value}`, ...(kind==='plate'?{sourceId:tabId}:{})}, {}, ctx.run);
+  if (!data.alertsEnabled) return;
+  const followUps = {};
+  if (kind === 'plate') {
+    try { followUps.owners = {ownerQueue: queueFromReport(text, tabId, true)}; } catch { /* No collectable numbers in this report. */ }
+  } else {
+    const dl = driverLicense(text);
+    if (dl) followUps.address = {value: dl, replay: true};
+    try { followUps.scutties = {identity: driverIdentity(text), identifiers: driverIdentifiers(text)}; }
+    catch { /* Missing or invalid identity in this report. */ }
+    if (queue?.index > 1) followUps.previous = {expectedQueue: queue};
+    if (queue && queue.index < queue.values.length) followUps.next = {expectedQueue: queue};
+  }
+  const queuePosition = queue ? {position: queue.index, total: queue.values.length} : undefined;
+  await createPanel({...alert, subject: `${COMMANDS[kind].label}: ${value}`, sourceId: tabId,
+    followUps: Object.keys(followUps), queuePosition}, {followUps}, ctx.run);
 }
 /** Create the queue from one report snapshot for both Collect and an empty Next.
  * index is the one-based position of the last completed attempt (zero before any),
  * which is also the zero-based index to try next. Technical failures do not advance it. */
-async function collectQueue(source, run, skipResidenceFirst = false) {
-  const origin = await pdfTab(source, run);
-  const text = await pdfText(origin, run), values = ownerNumbers(text);
+function queueFromReport(text, sourceTabId, skipResidenceFirst) {
+  const values = ownerNumbers(text);
   // Collect retains the source customer but starts with the next residence entry.
   // An empty Next queue and other report types retain their first-entry behavior.
   const residence = isResidenceReport(text);
   const index = skipResidenceFirst && residence && values.length > 1 ? 1 : 0;
-  const queue = {values, index, sourceTabId: origin.id};
+  return {values, index, sourceTabId};
+}
+async function collectQueue(source, run, skipResidenceFirst = false, preparedQueue) {
+  let queue = preparedQueue;
+  if (!queue) {
+    const origin = await pdfTab(source, run);
+    queue = queueFromReport(await pdfText(origin, run), origin.id, skipResidenceFirst);
+  }
   await workApi(run).storage.session.set({queue});
   return queue;
+}
+/** A queue button is tied to the position and saved list that produced its alert. */
+function checkAlertQueue(queue, expected) {
+  if (expected && (queue?.index !== expected.index || queue.sourceTabId !== expected.sourceTabId ||
+    queue.values?.length !== expected.values.length || !queue.values.every((value, index) => value === expected.values[index]))) {
+    throw new Error('The saved customer queue has changed. Use the shortcut menu to continue with the current queue.');
+  }
 }
 /** Route a validated command. Queue progress commits on results or a visible DMV search error. */
 async function execute(command, value, source, options, run) {
@@ -543,10 +571,11 @@ async function execute(command, value, source, options, run) {
       const normalized = normalize(command, value); if (!normalized) return;
       await runSearch(command, normalized, ctx);
     } else if (command === 'owners') {
-      const queue = await collectQueue(source, run, true);
-      await runSearch('customer', queue.values[queue.index], ctx, () => api.storage.session.set({queue: {...queue, index: queue.index + 1}}));
+      const queue = await collectQueue(source, run, true, options.ownerQueue);
+      await runSearch('customer', queue.values[queue.index], ctx, {...queue, index: queue.index + 1});
     } else if (command === 'next') {
       let {queue} = await api.storage.session.get('queue');
+      checkAlertQueue(queue, options.expectedQueue);
       if (!queue?.values?.length) {
         queue = await collectQueue(source, run);
       }
@@ -555,14 +584,15 @@ async function execute(command, value, source, options, run) {
         if (!restart) return; queue.index = 0;
       }
       const nextQueue = {...queue, index: queue.index + 1};
-      await runSearch('customer', queue.values[queue.index], ctx, () => api.storage.session.set({queue: nextQueue}));
+      await runSearch('customer', queue.values[queue.index], ctx, nextQueue);
     } else if (command === 'previous') {
       const {queue} = await api.storage.session.get('queue');
+      checkAlertQueue(queue, options.expectedQueue);
       if (!queue?.values?.length) throw new Error('No saved customer queue. Collect customer numbers with Alt+J or Alt+N first.');
       // Moving back from position p targets array index p - 2; never wrap.
       const previousIndex = Math.min(queue.index, queue.values.length) - 2;
       if (!Number.isInteger(previousIndex) || previousIndex < 0) throw new Error('You are already at the first queued customer. There is no previous customer number.');
-      await runSearch('customer', queue.values[previousIndex], ctx, () => api.storage.session.set({queue: {...queue, index: previousIndex + 1}}));
+      await runSearch('customer', queue.values[previousIndex], ctx, {...queue, index: previousIndex + 1});
     } else if (command === 'barcode') {
       const text = await pdfText(source, run);
       let partyIndex = 0, barcode;
@@ -613,6 +643,7 @@ async function dispatch(command, options = {}) {
   if(!await acceptance()){await openEula();return;}
   if (resettingUserInfo) await resettingUserInfo;
   if(changingEnvironment)await changingEnvironment;
+  options.originRun?.check();
   if (command === 'help') return openShortcutMenu();
   const run = beginRun({preservePinnedMenu:true});
   try {
@@ -768,15 +799,28 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if (message.error) reader.reject(new Error(message.error)); else reader.resolve(message.text);
         return true;
       }
-      case 'alert-owner-search': {
+      case 'alert-owner-search':
+      case 'alert-follow-up': {
         const entry=panels.get(message.id);
-        if(!entry||entry.data.type!=='record-alert'||entry.data.recordType!=='plate'||entry.data.blacklist||sender.url!==chrome.runtime.getURL(`panel.html?id=${message.id}`))throw new Error('This owner alert is no longer available.');
+        if(!entry||entry.data.type!=='record-alert'||entry.data.blacklist||entry.followUpStarted||
+          entry.data.environment!==environment.id||sender.frameId!==0||
+          sender.url!==chrome.runtime.getURL(`panel.html?id=${message.id}`))throw new Error('This status alert is no longer available.');
         entry.run.check();
-        if(!Number.isInteger(message.ownerIndex)||message.ownerIndex<0)throw new Error('Choose an owner from this alert.');
-        const number=normalize('customer',entry.data.owners?.[message.ownerIndex]?.number);
-        if(!number)throw new Error('This owner has no valid customer number.');
-        // Resolve only the saved owner entry, never a number supplied by the view.
-        dispatch('customer',{value:number,replay:true,sourceId:entry.data.sourceId}).catch(error=>report(error));
+        let command, options;
+        if (message.type === 'alert-owner-search') {
+          if (entry.data.recordType !== 'plate' || !Number.isInteger(message.ownerIndex) || message.ownerIndex < 0) throw new Error('Choose an owner from this alert.');
+          const number = normalize('customer', entry.data.owners?.[message.ownerIndex]?.number);
+          if (!number) throw new Error('This owner has no valid customer number.');
+          command = 'customer';
+          options = {value: number, replay: true};
+        } else {
+          const action = message.action;
+          if (typeof action !== 'string' || !entry.followUps || !Object.hasOwn(entry.followUps, action)) throw new Error('This follow-up is unavailable for this report.');
+          command = action;
+          options = entry.followUps[action];
+        }
+        entry.followUpStarted = true;
+        dispatch(command, {...options, sourceId: entry.data.sourceId, originRun: entry.run}).catch(error=>report(error));
         return true;
       }
       // Panel replies are normalized and authorized again before they can continue a workflow.
