@@ -3,15 +3,18 @@
 import {COMMANDS} from './core.js';
 import {shortcutMenuBounds} from './shortcut-menu-layout.js';
 import {markDemo} from './demo-label.js';
+import {popupTimer} from './popup-timer.js';
 let menuDocument = document, floatingWindow = null, closing = false, pinning = false, pinEnabled = false;
 const $ = id => menuDocument.getElementById(id);
 const id = new URL(location.href).searchParams.get('id');
 const port = chrome.runtime.connect({name:'panel'});
 const heartbeat = setInterval(()=>{try{port.postMessage({type:'heartbeat'});}catch{}},15000);
-let countdownTimer, expiryTimer, submitting = false;
-let deadline, timeoutSettingsChanged = false, pinSettingsChanged = false, noTimeoutEnabled = false;
+let submitting = false, timeoutSettingsChanged = false, pinSettingsChanged = false, noTimeoutEnabled = false;
+const timer = popupTimer(90000, seconds => {
+  $('countdown').textContent = `Closes in ${seconds} seconds. Esc to close.`;
+}, close);
 /** Release the popup's timers without cancelling a search already selected. */
-function cleanup() {clearInterval(heartbeat);clearInterval(countdownTimer);clearTimeout(expiryTimer);}
+function cleanup() {clearInterval(heartbeat);timer.stop();}
 /** Dismiss without starting an action; the worker releases its captured source. */
 function close() {if (closing) return;closing = true;cleanup();floatingWindow?.close();window.close();}
 /** Use the same trusted message envelope as the extension's other views. */
@@ -60,10 +63,10 @@ async function run(command) {
 }
 /** Change only menu expiry; disabling persistent mode starts a fresh countdown. */
 function configureExpiry(noTimeout) {
-  clearInterval(countdownTimer); clearTimeout(expiryTimer);
+  timer.stop();
+  $('extendTimer').hidden = noTimeout;
   if (noTimeout) { $('countdown').textContent = 'No time limit. Esc to close.'; return; }
-  deadline = Date.now()+90000;
-  countdownTimer = setInterval(tick,1000); expiryTimer = setTimeout(close,90000);tick();
+  timer.start();
 }
 /** Move the existing controls and listeners into a browser-owned floating window.
  * Chrome requires real user activation, so entry uses the menu pin button. */
@@ -120,14 +123,14 @@ chrome.storage.onChanged.addListener((changes,area)=>{
     if (changes.shortcutMenuAlwaysOnTop) {
       pinSettingsChanged = true;pinEnabled = changes.shortcutMenuAlwaysOnTop.newValue === true;
       if (!pinEnabled) unpinMenu();
-      $('pinControls').hidden = !pinEnabled || !!floatingWindow;fitWindow().catch(()=>{});
+      $('pinControls').hidden = !pinEnabled || !!floatingWindow;
     }
     configureExpiry(noTimeoutEnabled || pinEnabled);
+    fitWindow().catch(()=>{});
   }
 });
-/** Show the deadline without extending it while the user browses menu actions. */
-function tick() {$('countdown').textContent = `Closes in ${Math.max(0,Math.ceil((deadline-Date.now())/1000))} seconds. Esc to close.`;}
 $('close').onclick = close;
+$('extendTimer').onclick = timer.extend;
 function escapeMenu(event) {if(event.key==='Escape'){event.preventDefault();close();}}
 document.addEventListener('keydown',escapeMenu);
 $('pinMenu').onclick = pinMenu;

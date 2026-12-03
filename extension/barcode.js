@@ -2,25 +2,20 @@
  * redraw valid corrections locally. White quiet space keeps the canvas scannable. */
 import {barcodeEditorModel, editedBarcode} from './barcode-editor.js';
 import {markDemo} from './demo-label.js';
+import {popupTimer} from './popup-timer.js';
 const $ = id => document.getElementById(id);
 const id = new URL(location.href).searchParams.get('id');
 const port = chrome.runtime.connect({name:'panel'});
 const heartbeat = setInterval(()=>{try{port.postMessage({type:'heartbeat'});}catch{}},15000);
-let data, model, payload, deadline, expiryTimer, countdownTimer, closed = false;
+let data, model, payload, closed = false;
 const inputs = new Map();
+const timer = popupTimer(90000, seconds => {
+  $('countdown').textContent = `Closes in ${seconds} seconds. Press Esc to dismiss.`;
+}, close);
 /** Release timers before dismissing the popup; Escape and timeout share this path. */
 function close() {
   if (closed) return;
-  closed = true; clearInterval(heartbeat); clearTimeout(expiryTimer); clearInterval(countdownTimer); window.close();
-}
-/** Display remaining time from the deadline rather than accumulating timer drift. */
-function tick() {
-  $('countdown').textContent = `Closes in ${Math.max(0,Math.ceil((deadline-Date.now())/1000))} seconds. Press Esc to dismiss.`;
-}
-/** Renew the popup lifetime only at opening or when the user changes a data field. */
-function resetTimeout() {
-  clearTimeout(expiryTimer); deadline = Date.now()+90000; tick();
-  expiryTimer = setTimeout(()=>{tick();close();},90000);
+  closed = true; clearInterval(heartbeat); timer.stop(); window.close();
 }
 /** Draw only a current, valid payload. Invalid edits and encoder failures hide the
  * scanner area so a previous barcode cannot be mistaken for corrected data. */
@@ -56,11 +51,12 @@ function showFields() {
     if (descriptor.format === 'date') input.placeholder = 'YYYY-MM-DD';
     const error = document.createElement('small'); error.id = `error-${descriptor.key}`; error.className = 'field-error'; input.setAttribute('aria-describedby',error.id);
     const container = document.createElement('div'); container.append(label,input,error); $('fields').append(container); inputs.set(descriptor.key,input);
-    input.addEventListener('input',()=>{resetTimeout();update();});
+    input.addEventListener('input',()=>{timer.renew();update();});
   }
   $('editor').hidden = false;
 }
 $('close').onclick = close;
+$('extendTimer').onclick = timer.extend;
 $('scale').onchange = render;
 $('edit').onclick = () => {
   const unlock = [...inputs.values()][0].readOnly;
@@ -70,7 +66,7 @@ $('edit').onclick = () => {
   if (unlock) [...inputs.values()][0].focus();
 };
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}});
-window.addEventListener('pagehide',()=>{clearInterval(heartbeat);clearTimeout(expiryTimer);clearInterval(countdownTimer);});
+window.addEventListener('pagehide',()=>{clearInterval(heartbeat);timer.stop();});
 try {
   const response = await chrome.runtime.sendMessage({type:'panel-data',id});
   if (!response?.ok || response.value?.type !== 'barcode') throw new Error(response?.error || 'This barcode request has expired. Press Alt+B again.');
@@ -82,5 +78,5 @@ try {
   for (const warning of notes) {const li=document.createElement('li');li.textContent=warning;$('warnings').append(li);}
   showFields();
   if (model.draft) update(); else render();
-  $('close').focus(); resetTimeout(); countdownTimer = setInterval(tick,1000);
+  $('close').focus(); timer.start();
 } catch(error) { $('scanArea').hidden = true; $('error').textContent = error.message; }

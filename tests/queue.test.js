@@ -49,7 +49,7 @@ globalThis.chrome={
   }},commands:{onCommand:event(),getAll:async()=>[]},permissions:{contains:async()=>true}
 };
 await import('../extension/background.js');
-const send=(message,view='popup.html')=>new Promise((resolve,reject)=>runtime.onMessage.listeners[0](message,{id:runtime.id,url:runtime.getURL(view)},r=>r.ok?resolve(r.value):reject(new Error(r.error))));
+const send=(message,view='popup.html',sender={})=>new Promise((resolve,reject)=>runtime.onMessage.listeners[0](message,{id:runtime.id,url:runtime.getURL(view),...sender},r=>r.ok?resolve(r.value):reject(new Error(r.error))));
 /** Bound asynchronous worker expectations so a stalled workflow fails the test promptly. */
 async function wait(fn){const end=Date.now()+4000;while(Date.now()<end){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw new Error('Queue test timed out.');}
 test('startup removes persistent history without changing current session history',async()=>{
@@ -69,7 +69,13 @@ test('queue starts with first unique number, consumes portal-rejected last item,
   invalid=false;await send({type:'run',command:'next'});
   await wait(()=>windows.some(w=>session[`panel:${new URL(w.url).searchParams.get('id')}`]?.type==='restart'));
   const restart=windows.find(w=>session[`panel:${new URL(w.url).searchParams.get('id')}`]?.type==='restart');
-  await send({type:'panel-submit',id:new URL(restart.url).searchParams.get('id'),value:true});
+  const restartId=new URL(restart.url).searchParams.get('id');
+  const expiresAt=session[`panel:${restartId}`].expiresAt;
+  await assert.rejects(send({type:'panel-extend',id:restartId}),/prompt is no longer available/);
+  const extended=await send({type:'panel-extend',id:restartId},`panel.html?id=${restartId}`,{frameId:0});
+  assert.equal(extended,expiresAt+180000);
+  assert.equal((await send({type:'panel-data',id:restartId})).expiresAt,extended);
+  await send({type:'panel-submit',id:restartId,value:true});
   await wait(()=>session.queue.index===1&&session.history.length===3);
   assert.equal(submissions.at(-1),'1234');
   assert.equal(tabs.get(1).url.includes('Page2.aspx'),true);

@@ -203,7 +203,8 @@ test('temporary alcohol status is valid with a display-only qualifier and curren
     const result = licenseStatus(report, NOW);
     assert.equal(result.tone, 'success');
     assert.equal(result.autoCloseMs, 30000);
-    assert.deepEqual(result.sections, [{title: 'VALID LICENSE', lines: ['TEMPORARY ALCOHOL LICENSE']}]);
+    assert.deepEqual(titles(result), ['VALID LICENSE']);
+    assert.equal(result.sections[0].lines[0], 'TEMPORARY ALCOHOL LICENSE');
     assert.deepEqual(recordStatus('customer', report.replace(/ /g, '\n\t'), NOW), result);
     assert.deepEqual(titles(licenseStatus(report.replace('10/28/2026', '10/27/2026'), NOW)), ['LICENSE EXPIRED']);
     assert.deepEqual(titles(licenseStatus(report.replace('10/28/2026', '02/30/2026'), NOW)), ['STATUS UNAVAILABLE']);
@@ -212,7 +213,7 @@ test('temporary alcohol status is valid with a display-only qualifier and curren
 test('temporary alcohol text outside DL status does not grant valid status', () => {
   assert.deepEqual(titles(licenseStatus('TEMPORARY ALCOHOL LICENSE ' + driver().replace('NO SUSPENSION', 'UNKNOWN'), NOW)), ['STATUS UNAVAILABLE']);
   assert.deepEqual(titles(licenseStatus(driver().replace('NO SUSPENSION', 'SUSPENDED') + ' TEMPORARY ALCOHOL LICENSE', NOW)), ['LICENSE SUSPENDED']);
-  assert.deepEqual(licenseStatus(driver(), NOW).sections[0].lines, []);
+  assert.equal(licenseStatus(driver(), NOW).sections[0].lines.includes('TEMPORARY ALCOHOL LICENSE'), false);
 });
 
 test('special DL privileges decorate normal valid, expired, and suspended decisions without changing them', () => {
@@ -239,5 +240,29 @@ test('special privileges do not turn unknown or ID-only status valid, and TAL is
     assert.deepEqual(licenseStatus('Special DL Privilege: WORK ONLY\n' + report, NOW), licenseStatus(report, NOW));
   }
   const report = 'Special DL Privilege: TEMPORARY ALCOHOL\n' + driver(current('TA DL D')).replace('NO SUSPENSION','TEMPORARY ALCOHOL');
-  assert.deepEqual(licenseStatus(report, NOW).sections[0], {title:'VALID LICENSE', lines:['TEMPORARY ALCOHOL LICENSE']});
+  const result = licenseStatus(report, NOW);
+  assert.deepEqual(titles(result), ['VALID LICENSE']);
+  assert.equal(result.sections[0].lines[0], 'TEMPORARY ALCOHOL LICENSE');
+  assert.equal(result.sections[0].qualifiers, undefined);
+});
+
+test('all driver status headings retain the same suspension and conviction summary', () => {
+  const history = [violation('01/01/2020', 'Driving Under the Influence'), suspension('042 - Cancellation of Insurance'),
+    suspension('091 - Implied Consent', {end:'01/01/2021', met:'INDEFINITE'})].join('\n');
+  for (const [heading, report] of [
+    ['VALID LICENSE', driver()],
+    ['LICENSE EXPIRED', driver(current('DL', '10/27/2026'))],
+    ['NOT LICENSED ID ONLY', driver(current('ID'))],
+    ['NOT LICENSED', driver(current(), '')],
+    ['NO LONGER LICENSED IN SC', driver('')],
+    ['LICENSE SUSPENDED', driver().replace('NO SUSPENSION', 'SUSPENDED')],
+    ['STATUS UNAVAILABLE', driver().replace('NO SUSPENSION', 'UNKNOWN')],
+  ]) {
+    const result = licenseStatus(report + '\n' + history, NOW);
+    assert.deepEqual(titles(result), [heading]);
+    assert.equal(result.priorDuiDuac, 1);
+    assert.equal(result.activeSuspensions, 1);
+    assert.equal(result.pendingReinstatement, 1);
+    assert.deepEqual(result.sections[0].columns.map(column => column.items), [['Cancellation of Insurance × 1'], ['Implied Consent × 1']]);
+  }
 });

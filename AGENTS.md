@@ -20,6 +20,29 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.53 Movable Status Alerts and Barcode Retention — 2026-12-02
+
+- Status alerts set their top-left position only on the initial fit. Later bounds and resize events can refit the height and supporting text without specifying window coordinates. The Chromium regression reproduces the old snap-back and verifies dragging within the same work area and onto a taller simulated monitor.
+- Generate Barcode retains existing status windows and their report snapshots so another follow-up remains available afterward. Retained alerts keep their existing deadlines. Tested barcode generation followed by a same-residence search from the original alert.
+- Verified npm run check, git diff --check, all 347 unit tests, 93 Chromium browser fixture checks, and 17 packaged-demo checks. Native Windows dragging was not tested.
+
+## v1.8.52 Popup Follow-Up Lifetime and Timer Extensions — 2026-12-02
+
+- Status follow-up buttons use the standard blue style. Starting a follow-up retains the originating alert across later searches and permits another action when dispatch completes. The alert stays tied to its own report snapshot and deadline. Existing queue, environment, and blacklist validation still apply. Closing a retained alert leaves audio from newer searches alone.
+- Extend timer adds the original duration to the current deadline for timed status, number-entry, barcode, shortcut-menu, and interactive prompt windows. Prompts extend their worker-owned deadline. Barcode edits and suspension disclosures preserve any extra time already added. Untimed windows need no extension.
+- Verified npm run check, git diff --check, 347 unit tests, 92 general Chromium fixture checks, 17 packaged-demo integration checks, and the fresh reviewer ZIP browser flow. Browser coverage includes standard blue buttons, extending countdowns, and retaining source alerts through queue navigation. Native installed-extension behavior was not tested.
+
+## v1.8.51 Status Popup Follow-Ups — 2026-12-02
+
+- Continued fix/v1.8.50-patch-test with version 1.8.51. Vehicle alerts now offer Run registered owners using the Alt+J parser and queue dispatch. Both the clickable owner name and the right-aligned Run license button open the same driver record with a single customer-number search, as the user clarified.
+- Driver alerts offer same-residence and SCUTTIES from the captured record. Same-residence requires a DL number. Queued driver results show Previous, the attempted position and total, and Next. The unavailable direction is disabled at each end. Worker validation rejects outdated queue actions and resolves all follow-up arguments from the alert snapshot. Existing blacklist, vault, history, and search routing apply.
+- All parsed driver statuses now carry the existing suspension/reinstatement and DUS/DUI/DUAC summaries. Status headings, audio selection, and alert deadlines follow existing rules. Compact owner rows keep the footer visible in the six-owner layout fixture.
+- Verified npm run check, git diff --check, 347 unit tests, 91 general Chromium fixture checks, and 17 packaged-demo integration checks. The browser checks used synthetic records and Chrome API substitutes where applicable. Native installed-extension operation was not tested.
+
+## v1.8.50 Patch Test Branch Preparation — 2026-12-02
+
+- Created fix/v1.8.50-patch-test from origin/main at 971f378. Synchronized the manifest, package, both lockfile version entries, and README to 1.8.50. Scope is patch branch preparation.
+
 ## v1.8.49 Merge — 2026-12-01
 
 - Merged the sole unmerged test branch, fix/v1.8.48-patch-test (eaafd4b), into main without conflicts in 8addf71. Local and remote test tips matched, and the merge tree matches the test tip. Release files remain synchronized at 1.8.49. The release reuses recent live DMV sessions for background searches and preserves pre-submission sign-in recovery.

@@ -550,7 +550,12 @@ try {
     await retry.waitForFunction(()=>document.querySelector('#error').textContent.includes('Unable to launch'));
     assert.equal(await retry.locator('#actions button:disabled').count(),0);assert.equal(await retry.evaluate(()=>window.panelClosed),false);
     await retry.locator('#actions button').first().click();await retry.waitForFunction(()=>window.panelClosed);await retry.close();
-    const timeout=await shortcutMenuPage({clock:true});await timeout.clock.fastForward(90000);
+    const timeout=await shortcutMenuPage({clock:true});
+    await timeout.clock.fastForward(89000);
+    await timeout.getByRole('button',{name:'Extend timer'}).click();
+    await timeout.clock.fastForward(89000);
+    assert.equal(await timeout.evaluate(()=>window.panelClosed),false);
+    await timeout.clock.fastForward(2000);
     assert.equal(await timeout.evaluate(()=>window.panelClosed),true);assert.equal(await timeout.evaluate(()=>window.requests.some(request=>request.type==='shortcut-menu-run')),false);await timeout.close();
   });
   await tests('shortcut setup lists actual assignments and preferred keys, opens settings, refreshes and dismisses',async()=>{
@@ -883,14 +888,21 @@ try {
       await page.close();
     }
   });
-  await tests('empty Enter, Escape, and the 90-second deadline cancel without a query',async()=>{
-    for (const action of ['empty','escape','timeout']) {
+  await tests('empty Enter, Escape, and the input deadline cancel without a query',async()=>{
+    for (const action of ['empty','escape','timeout','extend']) {
       const page=await ui.newPage();
-      if(action==='timeout')await page.clock.install();
+      if(action==='timeout'||action==='extend')await page.clock.install();
       await page.goto(`${base}/panel.html?id=plate`); await page.locator('#value').waitFor();
       if(action==='empty')await page.keyboard.press('Enter');
       if(action==='escape')await page.keyboard.press('Escape');
       if(action==='timeout')await page.clock.fastForward(91000);
+      if(action==='extend'){
+        await page.clock.fastForward(89000);
+        await page.getByRole('button',{name:'Extend timer'}).click();
+        await page.clock.fastForward(89000);
+        assert.equal(await page.evaluate(()=>window.panelClosed),false);
+        await page.clock.fastForward(2000);
+      }
       await page.waitForFunction(()=>window.panelClosed===true);
       assert.equal(await page.evaluate(()=>window.requests.some(x=>x.type==='restore')),false);
       assert.equal(await page.evaluate(()=>window.requests.some(x=>x.type==='panel-submit')),false);
@@ -905,7 +917,7 @@ try {
     await page.screenshot({path:join(screenshots,'credentials.png'),fullPage:true});
   });
   await tests('barcode edits renew the ninety-second lifetime, size changes do not, and Escape cancels expiry',async()=>{
-    for(const mode of ['timeout','escape','edit']) {
+    for(const mode of ['timeout','escape','edit','extend']) {
       const page=await ui.newPage();await page.clock.install();
       await page.addInitScript(barcode=>{
         window.barcodeCloseCalls=0;window.close=()=>{window.barcodeCloseCalls++;};
@@ -922,6 +934,11 @@ try {
       else {
         await page.clock.fastForward(89000);assert.equal(await page.evaluate(()=>window.barcodeCloseCalls),0);
         assert.equal(await page.locator('#countdown').textContent(),'Closes in 1 seconds. Press Esc to dismiss.');
+        if(mode==='extend') {
+          await page.getByRole('button',{name:'Extend timer'}).click();
+          await page.clock.fastForward(90000);
+          assert.equal(await page.evaluate(()=>window.barcodeCloseCalls),0);
+        }
         if(mode==='edit') {
           await page.getByRole('button',{name:'Edit Data',exact:true}).click();
           await page.getByLabel('Last Name',{exact:true}).fill('UPDATED');
@@ -961,6 +978,12 @@ try {
     await page.addInitScript(({payload,availHeight,availTop,availLeft,top,denied})=>{
       Object.defineProperties(screen,{availHeight:{get:()=>availHeight,configurable:true},availTop:{get:()=>availTop,configurable:true},availLeft:{get:()=>availLeft,configurable:true}});
       window.alertBounds={id:77,width:580,height:620,top,left:640};window.alertBoundsCalls=[];
+      const boundsListeners=new Set();
+      chrome.windows.onBoundsChanged={addListener:listener=>boundsListeners.add(listener),removeListener:listener=>boundsListeners.delete(listener)};
+      window.moveAlert=(left,top)=>{
+        Object.assign(window.alertBounds,{left,top});
+        for(const listener of boundsListeners)listener({...window.alertBounds});
+      };
       chrome.windows.getCurrent=async()=>({...window.alertBounds});
       chrome.windows.update=async(id,bounds)=>{
         window.alertBoundsCalls.push(bounds);if(denied)throw new Error('Fixture denied resize');
@@ -991,6 +1014,27 @@ try {
       assert.equal(bounds.top,32);assert.equal(bounds.left,-1920);assert.equal(bounds.height,620);
       assert.equal(await page.evaluate(()=>scrollY),0);await page.close();
     }
+  });
+  await tests('record alert keeps the dragged position through later bounds changes and refitting',async()=>{
+    const page=await fittedAlert(longAlert(),{availHeight:760,availTop:32,availLeft:48});
+    await page.waitForFunction(()=>document.body.dataset.alertFit==='ready');
+    assert.deepEqual(await page.evaluate(()=>window.alertBoundsCalls),[{height:760,top:32,left:48}]);
+    await page.evaluate(async()=>{
+      window.moveAlert(210,95);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+    assert.deepEqual(await page.evaluate(()=>[window.alertBounds.left,window.alertBounds.top]),[210,95]);
+    assert.equal(await page.evaluate(()=>window.alertBoundsCalls.length),1);
+
+    await page.evaluate(()=>{
+      Object.defineProperties(screen,{availHeight:{value:1200},availTop:{value:48},availLeft:{value:-1600}});
+      window.moveAlert(-1390,230);
+    });
+    await page.waitForFunction(()=>window.alertBounds.height>760&&document.body.dataset.alertFit==='ready');
+    assert.deepEqual(await page.evaluate(()=>[window.alertBounds.left,window.alertBounds.top]),[-1390,230]);
+    assert.ok(await page.evaluate(()=>window.alertBoundsCalls.slice(1).every(bounds=>!('left' in bounds)&&!('top' in bounds))));
+    assert.equal(await page.locator('.record-status-line').first().evaluate(el=>getComputedStyle(el).fontSize),'20px');
+    await page.close();
   });
   await tests('record alert grows upward within work area and opens at the status without reducing text',async()=>{
     const page=await fittedAlert(longAlert(),{availHeight:1200,availTop:-1200,availLeft:-1920,top:-650});
@@ -1301,6 +1345,7 @@ try {
   await tests('tag owner list participates in popup height fitting without shrinking the status heading',async()=>{
     const owners=Array.from({length:6},(_,index)=>`Owner Number: ${index+1} Owner Name: SYNTHETIC OWNER ${index+1} Owner Address: ${index+1} LONG EXAMPLE ROAD, COLUMBIA SC 29201`).join(' ');
     const payload=plateStatus(`VIN: TEST Year: 2026 Make: TEST Model: MODEL Body: SD Empty Weight: 3000 ${owners} Last Transaction: RENEWAL Plate Class: ABC Decal Exp Date: 11/01/2026`,fixedNow);
+    payload.followUps=['owners'];
     const page=await fittedAlert(payload,{availHeight:760});
     // Readable minimum text may leave bottom padding below the viewport; content
     // and Close must still be visible. Capture the viewport without resizing it.
@@ -1310,6 +1355,7 @@ try {
     assert.equal(await page.evaluate(()=>window.alertBounds.height<=760),true);assert.equal(await page.evaluate(()=>scrollY),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(await page.locator('#submit').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),true);
+    assert.equal(await page.getByRole('button',{name:'Run registered owners'}).evaluate(el=>!el.disabled&&el.getBoundingClientRect().bottom<=innerHeight),true);
     await page.screenshot({path:join(screenshots,'tag-owners-fitted.png')});
     await page.locator('#submit').click();await page.waitForFunction(()=>window.closedByAlert);await page.close();
   });
@@ -1337,6 +1383,21 @@ try {
   await tests('green plate and license alerts close after thirty seconds',async()=>{
     const payloads=[plateStatus('Plate Class: ABC Decal Exp Date: 10/28/2026',fixedNow),licenseStatus(`Status - DL: NO SUSPENSION Driver License No:123456789 Name: FICTIONAL, PERSON ${currentHeader} DL Renewal 01/01/2020 10/28/2026 01/01/2020`,fixedNow)];
     for(const payload of payloads){const page=await statusPage(payload);assert.equal(await page.locator('.record-status-title').evaluate(el=>getComputedStyle(el).color),'rgb(67, 220, 121)');await page.clock.fastForward(10000);assert.equal(await page.evaluate(()=>window.closedByAlert),false);await page.clock.fastForward(19000);assert.equal(await page.evaluate(()=>window.closedByAlert),false);await page.clock.fastForward(1000);assert.equal(await page.evaluate(()=>window.closedByAlert),true);await page.close();}
+  });
+  await tests('status popup follow-ups use blue buttons and extending adds the normal alert interval',async()=>{
+    const payload=plateStatus('VIN: TEST Owner Number: 1234 Owner Name: EXAMPLE, TEST Plate Class: ABC Decal Exp Date: 10/28/2026',fixedNow);
+    const page=await statusPage({...payload,followUps:['owners']});
+    const background=el=>getComputedStyle(el).backgroundColor;
+    const blue=await page.locator('#submit').evaluate(background);
+    assert.equal(await page.getByRole('button',{name:'Run registered owners'}).evaluate(background),blue);
+    assert.equal(await page.getByRole('button',{name:/Run license/}).evaluate(background),blue);
+    await page.clock.fastForward(25000);
+    await page.getByRole('button',{name:'Extend timer'}).click();
+    await page.clock.fastForward(30000);
+    assert.equal(await page.evaluate(()=>window.closedByAlert),false);
+    await page.clock.fastForward(5000);
+    assert.equal(await page.evaluate(()=>window.closedByAlert),true);
+    await page.close();
   });
   await tests('combined Dark Mode group exposes two keyboard-accessible independent saved switches',async()=>{
     const page=await ui.newPage();await page.goto(base+'/popup.html');await page.locator('#settingsTab').click();

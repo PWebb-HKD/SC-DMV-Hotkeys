@@ -216,22 +216,27 @@ async function ownerPanel() {
   const [key,data]=Object.entries(session).find(([key,data])=>key.startsWith('panel:')&&data?.recordType==='plate');
   return {id:key.slice(6),data,url:runtime.getURL('panel.html?id='+key.slice(6))};
 }
-test('owner click resolves the saved customer number, rejects stale/foreign views and skips input prompts',async()=>{
+test('owner clicks use the saved number and keep the alert usable until its window closes',async()=>{
   const owner=await ownerPanel();
   await assert.rejects(send({type:'alert-owner-search',id:owner.id,ownerIndex:1}),/no longer available/);
-  for(const ownerIndex of [-1,'1',99])await assert.rejects(send({type:'alert-owner-search',id:owner.id,ownerIndex},{url:owner.url}),/Choose an owner|no valid customer number/);
+  for(const ownerIndex of [-1,'1',99])await assert.rejects(send({type:'alert-owner-search',id:owner.id,ownerIndex},{url:owner.url,frameId:0}),/Choose an owner|no valid customer number/);
   assert.equal(owner.data.owners[1].number,'2222');
-  const from=calls.length;await send({type:'alert-owner-search',id:owner.id,ownerIndex:1,number:'99999999'},{url:owner.url});
+  const from=calls.length;await send({type:'alert-owner-search',id:owner.id,ownerIndex:1,number:'99999999'},{url:owner.url,frameId:0});
   await wait(()=>session.history[0]?.kind==='customer'&&session.history[0].value==='2222');
   assert.equal(calls.slice(from).filter(call=>call==='submitted').length,1);assert.equal(hasPanel('input'),false);
-  await assert.rejects(send({type:'alert-owner-search',id:owner.id,ownerIndex:0},{url:owner.url}),/no longer available/);
+  assert.equal(session[`panel:${owner.id}`].recordType,'plate');
+  await send({type:'alert-owner-search',id:owner.id,ownerIndex:0},{url:owner.url,frameId:0});
+  assert.equal(session.history[0].value,'12345678');
+  const [,windowId]=calls.find(call=>call[0]==='window'&&call[2].url===owner.url);
+  await chrome.windows.onRemoved.listeners[0](windowId);
+  await assert.rejects(send({type:'alert-owner-search',id:owner.id,ownerIndex:0},{url:owner.url,frameId:0}),/no longer available/);
   await send({type:'stop'});
 });
 test('owner customer search uses the normal blacklist checks before any DMV navigation',async()=>{
   await saveCredentials({user:'synthetic',password:'synthetic'},'synthetic owner test passphrase');
   await addBlacklistEntry('customer','2222');
   const owner=await ownerPanel(),from=calls.length;
-  await send({type:'alert-owner-search',id:owner.id,ownerIndex:1},{url:owner.url});
+  await send({type:'alert-owner-search',id:owner.id,ownerIndex:1},{url:owner.url,frameId:0});
   await wait(()=>Object.values(session).some(data=>data?.type==='record-alert'&&data.blacklist));
   assert.equal(calls.slice(from).some(call=>call==='submitted'||call[0]==='window'&&call[2].url==='about:blank'),false);
   assert.equal(session.history[0].kind,'plate');await send({type:'stop'});
