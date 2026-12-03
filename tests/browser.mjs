@@ -550,7 +550,12 @@ try {
     await retry.waitForFunction(()=>document.querySelector('#error').textContent.includes('Unable to launch'));
     assert.equal(await retry.locator('#actions button:disabled').count(),0);assert.equal(await retry.evaluate(()=>window.panelClosed),false);
     await retry.locator('#actions button').first().click();await retry.waitForFunction(()=>window.panelClosed);await retry.close();
-    const timeout=await shortcutMenuPage({clock:true});await timeout.clock.fastForward(90000);
+    const timeout=await shortcutMenuPage({clock:true});
+    await timeout.clock.fastForward(89000);
+    await timeout.getByRole('button',{name:'Extend timer'}).click();
+    await timeout.clock.fastForward(89000);
+    assert.equal(await timeout.evaluate(()=>window.panelClosed),false);
+    await timeout.clock.fastForward(2000);
     assert.equal(await timeout.evaluate(()=>window.panelClosed),true);assert.equal(await timeout.evaluate(()=>window.requests.some(request=>request.type==='shortcut-menu-run')),false);await timeout.close();
   });
   await tests('shortcut setup lists actual assignments and preferred keys, opens settings, refreshes and dismisses',async()=>{
@@ -883,14 +888,21 @@ try {
       await page.close();
     }
   });
-  await tests('empty Enter, Escape, and the 90-second deadline cancel without a query',async()=>{
-    for (const action of ['empty','escape','timeout']) {
+  await tests('empty Enter, Escape, and the input deadline cancel without a query',async()=>{
+    for (const action of ['empty','escape','timeout','extend']) {
       const page=await ui.newPage();
-      if(action==='timeout')await page.clock.install();
+      if(action==='timeout'||action==='extend')await page.clock.install();
       await page.goto(`${base}/panel.html?id=plate`); await page.locator('#value').waitFor();
       if(action==='empty')await page.keyboard.press('Enter');
       if(action==='escape')await page.keyboard.press('Escape');
       if(action==='timeout')await page.clock.fastForward(91000);
+      if(action==='extend'){
+        await page.clock.fastForward(89000);
+        await page.getByRole('button',{name:'Extend timer'}).click();
+        await page.clock.fastForward(89000);
+        assert.equal(await page.evaluate(()=>window.panelClosed),false);
+        await page.clock.fastForward(2000);
+      }
       await page.waitForFunction(()=>window.panelClosed===true);
       assert.equal(await page.evaluate(()=>window.requests.some(x=>x.type==='restore')),false);
       assert.equal(await page.evaluate(()=>window.requests.some(x=>x.type==='panel-submit')),false);
@@ -905,7 +917,7 @@ try {
     await page.screenshot({path:join(screenshots,'credentials.png'),fullPage:true});
   });
   await tests('barcode edits renew the ninety-second lifetime, size changes do not, and Escape cancels expiry',async()=>{
-    for(const mode of ['timeout','escape','edit']) {
+    for(const mode of ['timeout','escape','edit','extend']) {
       const page=await ui.newPage();await page.clock.install();
       await page.addInitScript(barcode=>{
         window.barcodeCloseCalls=0;window.close=()=>{window.barcodeCloseCalls++;};
@@ -922,6 +934,11 @@ try {
       else {
         await page.clock.fastForward(89000);assert.equal(await page.evaluate(()=>window.barcodeCloseCalls),0);
         assert.equal(await page.locator('#countdown').textContent(),'Closes in 1 seconds. Press Esc to dismiss.');
+        if(mode==='extend') {
+          await page.getByRole('button',{name:'Extend timer'}).click();
+          await page.clock.fastForward(90000);
+          assert.equal(await page.evaluate(()=>window.barcodeCloseCalls),0);
+        }
         if(mode==='edit') {
           await page.getByRole('button',{name:'Edit Data',exact:true}).click();
           await page.getByLabel('Last Name',{exact:true}).fill('UPDATED');
@@ -1339,6 +1356,21 @@ try {
   await tests('green plate and license alerts close after thirty seconds',async()=>{
     const payloads=[plateStatus('Plate Class: ABC Decal Exp Date: 10/28/2026',fixedNow),licenseStatus(`Status - DL: NO SUSPENSION Driver License No:123456789 Name: FICTIONAL, PERSON ${currentHeader} DL Renewal 01/01/2020 10/28/2026 01/01/2020`,fixedNow)];
     for(const payload of payloads){const page=await statusPage(payload);assert.equal(await page.locator('.record-status-title').evaluate(el=>getComputedStyle(el).color),'rgb(67, 220, 121)');await page.clock.fastForward(10000);assert.equal(await page.evaluate(()=>window.closedByAlert),false);await page.clock.fastForward(19000);assert.equal(await page.evaluate(()=>window.closedByAlert),false);await page.clock.fastForward(1000);assert.equal(await page.evaluate(()=>window.closedByAlert),true);await page.close();}
+  });
+  await tests('status popup follow-ups use blue buttons and extending adds the normal alert interval',async()=>{
+    const payload=plateStatus('VIN: TEST Owner Number: 1234 Owner Name: EXAMPLE, TEST Plate Class: ABC Decal Exp Date: 10/28/2026',fixedNow);
+    const page=await statusPage({...payload,followUps:['owners']});
+    const background=el=>getComputedStyle(el).backgroundColor;
+    const blue=await page.locator('#submit').evaluate(background);
+    assert.equal(await page.getByRole('button',{name:'Run registered owners'}).evaluate(background),blue);
+    assert.equal(await page.getByRole('button',{name:/Run license/}).evaluate(background),blue);
+    await page.clock.fastForward(25000);
+    await page.getByRole('button',{name:'Extend timer'}).click();
+    await page.clock.fastForward(30000);
+    assert.equal(await page.evaluate(()=>window.closedByAlert),false);
+    await page.clock.fastForward(5000);
+    assert.equal(await page.evaluate(()=>window.closedByAlert),true);
+    await page.close();
   });
   await tests('combined Dark Mode group exposes two keyboard-accessible independent saved switches',async()=>{
     const page=await ui.newPage();await page.goto(base+'/popup.html');await page.locator('#settingsTab').click();

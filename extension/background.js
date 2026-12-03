@@ -94,8 +94,8 @@ function editDemoBlacklist(environment,change){
 }
 /** Replace the active command and cancel its readers, audio, and panels. Callers await
  * run.cleanup before opening new UI; late-created windows also check this run.
- * Search dispatch preserves pinned launchers; Stop and private-state reset close them. */
-function beginRun({preservePinnedMenu = false} = {}) {
+ * Search dispatch preserves pinned launchers and alerts used for follow-ups. */
+function beginRun({preserveOpenWindows = false} = {}) {
   shortcutMenuRun?.cancel();
   audioAlerts.stop();
   activeRun?.cancel();
@@ -103,7 +103,7 @@ function beginRun({preservePinnedMenu = false} = {}) {
   const run = new SearchRun(); run.environment=activeEnvironment; activeRun = run;
   const cleanup = [];
   for (const [id, entry] of panels) {
-    if (preservePinnedMenu && entry.data.type === 'shortcut-menu' && entry.pinned === true) continue;
+    if (preserveOpenWindows && (entry.pinned || entry.keepOpen)) continue;
     entry.run?.cancel();
     clearTimeout(entry.timer); panels.delete(id); entry.resolve?.(null);
     cleanup.push(chrome.storage.session.remove(`panel:${id}`));
@@ -133,7 +133,7 @@ async function createPanel(data, callbacks = {}, run) {
   try { run?.check(); win = await chrome.windows.create({url: chrome.runtime.getURL(`${data.type === 'barcode' ? 'barcode' : data.type === 'shortcut-menu' ? 'shortcut-menu' : 'panel'}.html?id=${id}`), type: 'popup', width: data.type === 'shortcut-menu' ? 360 : data.type === 'barcode' ? 1020 : (data.type === 'record-alert' || data.type === 'barcode-owner-incomplete') ? 580 : 460, height: data.type === 'shortcut-menu' ? 600 : data.type === 'barcode' ? 800 : data.type === 'credentials' ? 720 : data.type === 'barcode-owner-incomplete' ? 520 : data.type === 'record-alert' ? 620 : 430, focused: true}); }
   catch (e) { panels.delete(id); await chrome.storage.session.remove(`panel:${id}`); throw e; }
   entry.windowId = win.id;
-  if (run?.signal.aborted || entry.cancelled) {
+  if (run?.signal.aborted && !entry.keepOpen || entry.cancelled) {
     panels.delete(id); await chrome.storage.session.remove(`panel:${id}`);
     await chrome.windows.remove(win.id).catch(() => {}); run?.check(); return null;
   }
@@ -156,16 +156,22 @@ function openShortcutMenu() {
   })().finally(()=>{openingShortcutMenu = null;});
   return openingShortcutMenu;
 }
+const PROMPT_TIMEOUT_MS = 180000;
+function schedulePromptExpiry(id, entry) {
+  clearTimeout(entry.timer);
+  entry.timer = setTimeout(() => {
+    panels.delete(id); chrome.storage.session.remove(`panel:${id}`);
+    chrome.windows.remove(entry.windowId).catch(() => {}); entry.reject(new Error('The request timed out.'));
+  }, Math.max(0, entry.expiresAt - Date.now()));
+}
 /** Open an interactive panel and await its reply, cancellation, close, or timeout. */
 async function ask(data, run) {
   let resolver, rejecter;
   const promise = new Promise((resolve, reject) => { resolver = resolve; rejecter = reject; });
-  const {id, entry} = await createPanel(data, {resolve: resolver, reject: rejecter}, run);
+  const expiresAt = Date.now() + PROMPT_TIMEOUT_MS;
+  const {id, entry} = await createPanel({...data, expiresAt, autoCloseMs: PROMPT_TIMEOUT_MS}, {resolve: resolver, reject: rejecter, expiresAt}, run);
   run?.check();
-  entry.timer = setTimeout(() => {
-    panels.delete(id); chrome.storage.session.remove(`panel:${id}`);
-    chrome.windows.remove(entry.windowId).catch(() => {}); rejecter(new Error('The request timed out.'));
-  }, 180000);
+  if (panels.get(id) === entry) schedulePromptExpiry(id, entry);
   return run ? run.step(() => promise) : promise;
 }
 /** Open a noninteractive message panel using the same cancellation checks as other worker-owned UI. */
@@ -643,9 +649,14 @@ async function dispatch(command, options = {}) {
   if(!await acceptance()){await openEula();return;}
   if (resettingUserInfo) await resettingUserInfo;
   if(changingEnvironment)await changingEnvironment;
-  options.originRun?.check();
+  if (options.alert) {
+    const {id, entry} = options.alert;
+    if (panels.get(id) !== entry || entry.cancelled) throw new Error('This status alert is no longer available.');
+    if (!entry.keepOpen) entry.run.check();
+    entry.keepOpen = true;
+  }
   if (command === 'help') return openShortcutMenu();
-  const run = beginRun({preservePinnedMenu:true});
+  const run = beginRun({preserveOpenWindows:true});
   try {
     await run.step(() => boot); run.environment=activeEnvironment; await run.step(() => run.cleanup);
     const source = await run.step(() => options.sourceId != null ? chrome.tabs.get(options.sourceId).catch(()=>null) : sourceTab());
@@ -668,7 +679,7 @@ chrome.runtime.onConnect.addListener(port => {
 // Window closure completes pending prompts as cancellation and releases their stored panel data.
 chrome.windows.onRemoved.addListener(async windowId => {
   for (const [id, entry] of panels) if (entry.windowId === windowId) {
-    if (entry.data.type === 'record-alert') audioAlerts.stop();
+    if (entry.data.type === 'record-alert' && entry.run === activeRun) audioAlerts.stop();
     if (entry.data.type === 'shortcut-menu') entry.run?.cancel();
     clearTimeout(entry.timer); panels.delete(id); await chrome.storage.session.remove(`panel:${id}`);
     entry.resolve?.(null);
@@ -805,7 +816,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if(!entry||entry.data.type!=='record-alert'||entry.data.blacklist||entry.followUpStarted||
           entry.data.environment!==environment.id||sender.frameId!==0||
           sender.url!==chrome.runtime.getURL(`panel.html?id=${message.id}`))throw new Error('This status alert is no longer available.');
-        entry.run.check();
+        if (!entry.keepOpen) entry.run.check();
         let command, options;
         if (message.type === 'alert-owner-search') {
           if (entry.data.recordType !== 'plate' || !Number.isInteger(message.ownerIndex) || message.ownerIndex < 0) throw new Error('Choose an owner from this alert.');
@@ -820,14 +831,31 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           options = entry.followUps[action];
         }
         entry.followUpStarted = true;
-        dispatch(command, {...options, sourceId: entry.data.sourceId, originRun: entry.run}).catch(error=>report(error));
+        try {
+          await dispatch(command, {...options, sourceId: entry.data.sourceId, alert: {id: message.id, entry}});
+        } finally {
+          entry.followUpStarted = false;
+        }
         return true;
       }
       // Panel replies are normalized and authorized again before they can continue a workflow.
       case 'panel-data': {
         const data=(await chrome.storage.session.get(`panel:${message.id}`))[`panel:${message.id}`];
         if(data?.environment&&data.environment!==environment.id)throw new Error('This panel belongs to a previous environment.');
+        const expiresAt = panels.get(message.id)?.expiresAt;
+        if (expiresAt) return {...data, expiresAt};
         return data;
+      }
+      case 'panel-extend': {
+        const entry = panels.get(message.id);
+        if (!entry?.expiresAt || Date.now() >= entry.expiresAt || sender.frameId !== 0 ||
+          entry.data.environment !== environment.id || sender.url !== chrome.runtime.getURL(`panel.html?id=${message.id}`)) {
+          throw new Error('This prompt is no longer available.');
+        }
+        entry.run?.check();
+        entry.expiresAt += PROMPT_TIMEOUT_MS;
+        schedulePromptExpiry(message.id, entry);
+        return entry.expiresAt;
       }
       case 'panel-submit': {
         const entry = panels.get(message.id);
@@ -948,7 +976,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         if(message.confirmed!==true)throw new Error('Confirm removal of the demo blacklist entry.');
         const entry=blacklistEntry(message.kind,message.value);return editDemoBlacklist(environment,entries=>entries.filter(e=>e.kind!==entry.kind||e.value!==entry.value));
       }
-      case 'stop-audio': audioAlerts.stop(); return true;
+      case 'stop-audio': {
+        const entry = panels.get(message.id);
+        if (!message.id || entry?.data.type === 'record-alert' && entry.run === activeRun &&
+          sender.url === chrome.runtime.getURL(`panel.html?id=${message.id}`)) audioAlerts.stop();
+        return true;
+      }
       case 'stop': {
         const run = beginRun();
         try { await run.step(() => run.cleanup); await workApi(run).storage.session.set({status: 'Stopped'}); }

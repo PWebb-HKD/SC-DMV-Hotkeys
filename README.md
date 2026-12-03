@@ -1,6 +1,6 @@
 # SC DMV Hotkeys
 
-A Chromium Manifest V3 extension for authorized SCDMV member searches, PDF follow-ups, status alerts, and PDF417 data-entry barcodes. Current version: **1.8.51**.
+A Chromium Manifest V3 extension for authorized SCDMV member searches, PDF follow-ups, status alerts, and PDF417 data-entry barcodes. Current version: **1.8.52**.
 
 ## Install and update
 
@@ -93,7 +93,9 @@ The bottom of a plate alert has **Run registered owners**, which collects the re
 
 Driver alerts show the suspension and conviction summary regardless of the license status. **Customers at same residence** uses the DL number on the report and is disabled if that number is missing. **SCUTTIES** uses the report’s surname and date of birth. For a result from the customer queue, the bottom left shows the current position between **Previous** and **Next**. The unavailable direction is disabled at either end.
 
-Dates use South Carolina calendar days. Green alerts close after thirty seconds; other status alerts after ninety seconds. Escape, Close, Stop, and a new search dismiss the current alert.
+Dates use South Carolina calendar days. Ordinary green alerts start with 30 seconds. Other status alerts start with 90 seconds. A status alert used for a follow-up stays open until its timer runs out or you dismiss it, so you can return to it for another follow-up.
+
+**Extend timer** adds one full interval to the remaining time in any timed extension popup. It adds the alert’s usual interval in status windows, 90 seconds in number entry, barcode, and timed shortcut menu windows, and 180 seconds in timed prompts such as credentials or queue restart.
 
 **Show driver photo and name** is off by default under **Plate & license status alerts** in Settings, alongside the background-search sub-toggle. Enabling status alerts reveals these sub-controls; disabling alerts hides them while keeping their saved choices. Enable the photo/name toggle to show the driver name and available photo beneath the status in newly captured license/customer alerts. The standard No Photo Available graphic is detected and hidden; the name still appears. Only the toggle persists across sessions. Names and images remain tied to the captured report in session storage and are never included in voice announcements. If an unfamiliar layout has no unambiguous header photo, show the name with Photo unavailable instead of selecting another image.
 

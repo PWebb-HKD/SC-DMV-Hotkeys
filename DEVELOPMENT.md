@@ -47,9 +47,11 @@ An owner with a valid saved number has a clickable name and a right-aligned Run 
 
 Driver popups carry the suspension and conviction summary with every parsed status. Same-residence and SCUTTIES actions use follow-up data prepared from the captured driver report, including the report identifiers needed for SCUTTIES blacklist checks. Queued results carry the committed position and total. Before moving, the worker verifies that the saved queue still matches the list and position that produced the alert. Popup navigation stops at the ends. The Next shortcut retains its restart prompt.
 
-The worker accepts a follow-up once from the current alert’s top-level panel URL and resolves its arguments internally. The normal dispatch handles cancellation, vault/blacklist checks, and background routing. SCUTTIES uses its normal foreground flow. Starting the new command closes the alert.
+The worker accepts a follow-up from the alert’s top-level panel URL and resolves its arguments internally. One action can be in flight per alert. The search cancels the old run but retains its initiating alert and snapshot so the user can return to it. Later searches preserve retained alerts. The window’s timer or manual dismissal releases its snapshot. Explicit Stop, environment changes, private-state reset, and disabling alerts still clean up the relevant windows. Closing a retained alert checks its originating run before stopping audio, so it cannot silence a newer alert.
 
 Ordinary valid tag/DL/customer alerts now last 30 seconds, including TAL and privilege-qualified valid licenses. Warning/danger alerts and the valid-license IID warning retain their 90-second lifetime. Voice playback policy is independent of this timer.
+
+Timed extension popups use an absolute deadline. Extend timer adds the original interval to the current deadline, while a barcode edit or suspension disclosure renews the ordinary interval and preserves extra time already granted. Prompts awaiting a worker reply extend their worker-owned deadline through an authorized panel message and display the returned time. Untimed windows and the no-timeout shortcut menu have no effective deadline.
 
 The Settings status-alert switch controls `statusAlertSettings`, which contains the existing photo/name and background-search switches. Keep their saved preference keys and choices when collapsing or disabling the parent. Voice controls remain independent. Photo/name stays a single combined toggle and no owner-display preference is added.
 

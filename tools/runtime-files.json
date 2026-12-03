@@ -106,6 +106,7 @@
   "pdf-dark-view.js",
   "pdf-print.js",
   "pdf-routing.js",
+  "popup-timer.js",
   "popup.html",
   "popup.js",
   "reader.html",

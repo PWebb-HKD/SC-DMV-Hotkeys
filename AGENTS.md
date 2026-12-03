@@ -20,6 +20,12 @@ Default to latest main, preserve explicitly required unmerged dependencies, sync
 
 When the user says **Merge TB**, read and follow [.agents/skills/merge-tb/SKILL.md](.agents/skills/merge-tb/SKILL.md). Merge the current test branch into main, verify and push main successfully, then delete the merged test branch locally and remotely. If multiple test branches exist, ask which one to merge and delete before proceeding unless the user already explicitly selected it. Creating or discussing this skill does not invoke a merge.
 
+## v1.8.52 Popup Follow-Up Lifetime and Timer Extensions — 2026-12-02
+
+- Status follow-up buttons use the standard blue style. Starting a follow-up retains the originating alert across later searches and permits another action when dispatch completes. The alert stays tied to its own report snapshot and deadline. Existing queue, environment, and blacklist validation still apply. Closing a retained alert leaves audio from newer searches alone.
+- Extend timer adds the original duration to the current deadline for timed status, number-entry, barcode, shortcut-menu, and interactive prompt windows. Prompts extend their worker-owned deadline. Barcode edits and suspension disclosures preserve any extra time already added. Untimed windows need no extension.
+- Verified npm run check, git diff --check, 347 unit tests, 92 general Chromium fixture checks, 17 packaged-demo integration checks, and the fresh reviewer ZIP browser flow. Browser coverage includes standard blue buttons, extending countdowns, and retaining source alerts through queue navigation. Native installed-extension behavior was not tested.
+
 ## v1.8.51 Status Popup Follow-Ups — 2026-12-02
 
 - Continued fix/v1.8.50-patch-test with version 1.8.51. Vehicle alerts now offer Run registered owners using the Alt+J parser and queue dispatch. Both the clickable owner name and the right-aligned Run license button open the same driver record with a single customer-number search, as the user clarified.
